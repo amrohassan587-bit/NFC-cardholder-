@@ -30,6 +30,10 @@ import java.util.Arrays;
  * intent-filter dance used by foreground dispatch, so the JS layer simply calls
  * {@code startScan()} when the pay sheet opens and {@code cancelScan()} when it
  * closes.
+ *
+ * The plugin also keeps a tiny amount of diagnostic state (last UID, how many
+ * tags were seen, the last failure) so the app can explain why a tap is not
+ * registering instead of leaving the user guessing.
  */
 @CapacitorPlugin(name = "NFC")
 public class NfcPlugin extends Plugin {
@@ -37,6 +41,13 @@ public class NfcPlugin extends Plugin {
     private NfcAdapter nfcAdapter;
     private boolean supported;
     private boolean readerActive;
+
+    // Diagnostics: what the most recent tag was and what last went wrong.
+    private String lastUid;
+    private long lastSeenAt;
+    private int tagCount;
+    private String lastError;
+    private String lastEventSource;
 
     private final NfcAdapter.ReaderCallback readerCallback = new NfcAdapter.ReaderCallback() {
         @Override
@@ -46,9 +57,9 @@ public class NfcPlugin extends Plugin {
             final NdefMessage[] payload = readNdef(tag);
             Activity activity = getActivity();
             if (activity != null) {
-                activity.runOnUiThread(() -> emitTag(tag, payload));
+                activity.runOnUiThread(() -> emitTag(tag, payload, "reader"));
             } else {
-                emitTag(tag, payload);
+                emitTag(tag, payload, "reader");
             }
         }
     };
@@ -110,15 +121,40 @@ public class NfcPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * Everything the in-app diagnostics screen shows: is there an adapter, is
+     * the NFC switch on, is reader mode listening right now, and what was the
+     * last tag the phone actually delivered.
+     */
+    @PluginMethod
+    public void getDiagnostics(PluginCall call) {
+        JSObject ret = new JSObject();
+        boolean adapter = supported && nfcAdapter != null;
+        ret.put("adapterPresent", adapter);
+        ret.put("enabled", adapter && nfcAdapter.isEnabled());
+        ret.put("readerActive", readerActive);
+        ret.put("lastUid", lastUid == null ? "" : lastUid);
+        ret.put("lastSeenAt", lastSeenAt);
+        ret.put("tagCount", tagCount);
+        ret.put("lastError", lastError == null ? "" : lastError);
+        ret.put("lastSource", lastEventSource == null ? "" : lastEventSource);
+        Log.d(TAG, "getDiagnostics -> adapter=" + adapter + " enabled=" + (adapter && nfcAdapter.isEnabled())
+                + " reading=" + readerActive + " uid=" + (lastUid == null ? "<none>" : lastUid)
+                + " count=" + tagCount);
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void startScan(PluginCall call) {
         Activity activity = getActivity();
         if (!supported || nfcAdapter == null || activity == null) {
+            lastError = "No NFC adapter on this device";
             Log.d(TAG, "startScan: NFC not supported");
             call.reject("NFC_UNSUPPORTED");
             return;
         }
         if (!nfcAdapter.isEnabled()) {
+            lastError = "NFC is switched off in system settings";
             Log.d(TAG, "startScan: NFC is disabled in system settings");
             call.reject("NFC_DISABLED");
             return;
@@ -137,10 +173,12 @@ public class NfcPlugin extends Plugin {
                     | NfcAdapter.FLAG_READER_NFC_BARCODE;
             nfcAdapter.enableReaderMode(activity, readerCallback, flags, options);
             readerActive = true;
+            lastError = null;
             Log.d(TAG, "startScan: reader mode ENABLED");
             call.resolve();
         } catch (Exception e) {
             readerActive = false;
+            lastError = "enableReaderMode failed: " + e.getMessage();
             Log.e(TAG, "startScan: enableReaderMode failed", e);
             call.reject("NFC_ERROR: " + e.getMessage());
         }
@@ -160,6 +198,7 @@ public class NfcPlugin extends Plugin {
             getContext().startActivity(intent);
             call.resolve();
         } catch (Exception e) {
+            lastError = "Could not open NFC settings: " + e.getMessage();
             Log.e(TAG, "openSettings: could not open NFC settings", e);
             call.reject("NFC_SETTINGS_FAILED");
         }
@@ -181,6 +220,13 @@ public class NfcPlugin extends Plugin {
     protected void handleOnPause() {
         super.handleOnPause();
         stopReading();
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        // Pick up an adapter change while the app was in the background.
+        if (nfcAdapter == null) load();
     }
 
     @Override
@@ -214,11 +260,11 @@ public class NfcPlugin extends Plugin {
             /* ignore malformed payloads */
         }
         Log.d(TAG, "handleOnNewIntent: action=" + action);
-        emitTag(tag, messages);
+        emitTag(tag, messages, "intent");
     }
 
     /** Sends a discovered tag to the JS listeners as an `nfcTag` event. */
-    private void emitTag(Tag tag, NdefMessage[] messages) {
+    private void emitTag(Tag tag, NdefMessage[] messages, String source) {
         JSObject data = new JSObject();
         JSObject tagInfo = new JSObject();
         if (tag != null) {
@@ -227,6 +273,7 @@ public class NfcPlugin extends Plugin {
                 StringBuilder sb = new StringBuilder();
                 for (byte b : id) sb.append(String.format("%02X", b));
                 tagInfo.put("uid", sb.toString());
+                lastUid = sb.toString();
             }
             try {
                 tagInfo.put("techTypes", new JSONArray(Arrays.asList(tag.getTechList())));
@@ -236,6 +283,9 @@ public class NfcPlugin extends Plugin {
         }
         tagInfo.put("ndefAvailable", messages != null && messages.length > 0);
         data.put("tagInfo", tagInfo);
+        lastSeenAt = System.currentTimeMillis();
+        tagCount += 1;
+        lastEventSource = source;
 
         JSONArray outMessages = new JSONArray();
         try {

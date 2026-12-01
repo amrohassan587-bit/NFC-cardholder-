@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { currency } from '../lib/cards'
 import { useBackButton } from '../lib/native'
 import { listenForNfcTap, openNfcSettings, type NfcState } from '../lib/nfc'
-import { requestUnlock } from '../lib/biometric'
 import type { Category, WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
 import { CheckIcon, ContactlessIcon, NfcIcon } from './Icons'
+import { UnlockGate } from './UnlockGate'
 
 const MERCHANTS: { name: string; category: Category; min: number; max: number }[] = [
   { name: 'Blue Bottle Coffee', category: 'cafe', min: 3.8, max: 9.5 },
@@ -34,7 +34,7 @@ interface TapToPayProps {
 }
 
 export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }: TapToPayProps) {
-  const [unlocked, setUnlocked] = useState(true)
+  const [unlocked, setUnlocked] = useState(!requireUnlock)
   const unlockedRef = useRef(unlocked)
   unlockedRef.current = unlocked
   const [stage, setStage] = useState<'ready' | 'listening' | 'paid'>('ready')
@@ -43,6 +43,8 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
   const [receipt, setReceipt] = useState<{ merchant: string; amount: number; category: Category } | null>(null)
   const stopRef = useRef<(() => void) | null>(null)
   const paidRef = useRef(false)
+
+  const needsUnlock = Boolean(requireUnlock) && !unlocked
 
   const completePayment = () => {
     if (paidRef.current) return
@@ -57,20 +59,6 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
   }
 
   useEffect(() => {
-    if (!requireUnlock) return
-    let cancelled = false
-    setUnlocked(false)
-    requestUnlock('Confirm payment').then((ok) => {
-      if (cancelled) return
-      if (ok) setUnlocked(true)
-      else onClose()
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [requireUnlock, onClose])
-
-  useEffect(() => {
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
@@ -79,7 +67,10 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
     }
   }, [])
 
+  // Only listen once the user has been verified, so a tap can never pay for
+  // someone who has not unlocked the card yet.
   useEffect(() => {
+    if (needsUnlock) return
     let cancelled = false
     setStage('listening')
     setNfcState('checking')
@@ -95,7 +86,7 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scanAttempt])
+  }, [scanAttempt, needsUnlock])
 
   // Coming back from the phone's NFC settings should reconnect on its own.
   useEffect(() => {
@@ -122,6 +113,8 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
     else onClose()
   })
 
+  const cardLabel = card.nickname || `Card •••• ${card.number.slice(-4)}`
+
   return (
     <div className="pay-overlay" role="dialog" aria-modal="true" aria-label="Tap to pay">
       <div className="pay-head">
@@ -130,7 +123,54 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
         </span>
       </div>
 
-      {stage !== 'paid' ? (
+      {stage === 'paid' ? (
+        <div className="pay-body receipt">
+          <div className="receipt-check">
+            <CheckIcon size={44} />
+          </div>
+          <p className="receipt-label">Paid</p>
+          <h2 className="receipt-amount">{currency(receipt?.amount ?? 0, currencyCode)}</h2>
+          <p className="receipt-merchant">{receipt?.merchant}</p>
+          <div className="receipt-meta">
+            <span>Card {card.nickname || '•••• ' + card.number.slice(-4)}</span>
+            <span>NFC · Approved</span>
+          </div>
+          <button className="primary-btn" type="button" onClick={finish}>
+            Done
+          </button>
+          <button
+            className="secondary-btn"
+            type="button"
+            onClick={async () => {
+              const text = `Paid ${currency(receipt?.amount ?? 0, currencyCode)} at ${receipt?.merchant} · ${card.nickname || 'Card'} · NFC`
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title: 'Payment receipt', text })
+                } else {
+                  await navigator.clipboard.writeText(text)
+                  // eslint-disable-next-line no-alert
+                  alert('Receipt copied')
+                }
+              } catch {
+                /* user cancelled */
+              }
+            }}
+          >
+            Share receipt
+          </button>
+        </div>
+      ) : needsUnlock ? (
+        <div className="pay-body">
+          <UnlockGate
+            reason={`Pay with ${cardLabel}`}
+            title="Confirm it's you"
+            autoPrompt
+            onUnlocked={() => setUnlocked(true)}
+            onCancel={onClose}
+            cancelLabel="Cancel payment"
+          />
+        </div>
+      ) : (
         <div className="pay-body">
           <div className="pay-rings" aria-hidden="true">
             <span className="ring ring-1" />
@@ -172,49 +212,13 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
           </div>
 
           <div className="pay-actions">
-            <button className="primary-btn" type="button" onClick={completePayment} disabled={requireUnlock && !unlocked}>
-              {requireUnlock && !unlocked ? 'Unlocking…' : 'Simulate a tap'}
+            <button className="primary-btn" type="button" onClick={completePayment}>
+              Simulate a tap
             </button>
             <button className="secondary-btn" type="button" onClick={onClose}>
               Cancel
             </button>
           </div>
-        </div>
-      ) : (
-        <div className="pay-body receipt">
-          <div className="receipt-check">
-            <CheckIcon size={44} />
-          </div>
-          <p className="receipt-label">Paid</p>
-          <h2 className="receipt-amount">{currency(receipt?.amount ?? 0, currencyCode)}</h2>
-          <p className="receipt-merchant">{receipt?.merchant}</p>
-          <div className="receipt-meta">
-            <span>Card {card.nickname || '•••• ' + card.number.slice(-4)}</span>
-            <span>NFC · Approved</span>
-          </div>
-          <button className="primary-btn" type="button" onClick={finish}>
-            Done
-          </button>
-          <button
-            className="secondary-btn"
-            type="button"
-            onClick={async () => {
-              const text = `Paid ${currency(receipt?.amount ?? 0, currencyCode)} at ${receipt?.merchant} · ${card.nickname || 'Card'} · NFC`
-              try {
-                if (navigator.share) {
-                  await navigator.share({ title: 'Payment receipt', text })
-                } else {
-                  await navigator.clipboard.writeText(text)
-                  // eslint-disable-next-line no-alert
-                  alert('Receipt copied')
-                }
-              } catch {
-                /* user cancelled */
-              }
-            }}
-          >
-            Share receipt
-          </button>
         </div>
       )}
     </div>

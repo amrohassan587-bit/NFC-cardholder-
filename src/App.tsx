@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from './lib/store'
 import { useBackButton } from './lib/native'
 import { currency, expirySoon } from './lib/cards'
-import { requestUnlock } from './lib/biometric'
 import { notify } from './lib/notifications'
 import type { Pass, WalletCard } from './lib/types'
 import { ToastProvider, useToast } from './components/Toast'
@@ -14,6 +13,7 @@ import { CardDetailsSheet } from './components/CardDetailsSheet'
 import { PassSheet } from './components/PassSheet'
 import { TapToPay } from './components/TapToPay'
 import { ActivityIcon, SettingsIcon, WalletIcon } from './components/Icons'
+import { UnlockGate } from './components/UnlockGate'
 
 type Tab = 'wallet' | 'activity' | 'settings'
 
@@ -147,14 +147,9 @@ function WalletApp() {
     toast('Pass added')
   }
 
-  const handleUnlock = async () => {
-    const ok = await requestUnlock('Unlock your wallet')
-    if (ok) {
-      setLocked(false)
-      wallet.touchActive()
-    } else {
-      toast('Unlock cancelled')
-    }
+  const handleUnlocked = () => {
+    setLocked(false)
+    wallet.touchActive()
   }
 
   return (
@@ -163,8 +158,7 @@ function WalletApp() {
         <div className="lock-overlay" role="dialog" aria-modal="true" aria-label="Wallet locked">
           <div className="lock-card">
             <h2>Wallet locked</h2>
-            <p>Verify your identity to continue.</p>
-            <button className="primary-btn" type="button" onClick={handleUnlock}>Unlock</button>
+            <UnlockGate reason="Unlock your wallet" onUnlocked={handleUnlocked} />
           </div>
         </div>
       )}

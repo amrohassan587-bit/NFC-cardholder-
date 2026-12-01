@@ -7,6 +7,7 @@ import type { WalletState } from '../lib/types'
 import type { Category } from '../lib/types'
 import { LockIcon, MoonIcon, NfcIcon, PlusIcon, SunIcon } from '../components/Icons'
 import { useToast } from '../components/Toast'
+import { NfcDiagnostics } from '../components/NfcDiagnostics'
 
 interface Props {
   state: WalletState
@@ -47,6 +48,7 @@ export function SettingsScreen({
 }: Props) {
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmWipe, setConfirmWipe] = useState(false)
+  const [showNfcDiag, setShowNfcDiag] = useState(false)
   const toast = useToast()
   const [nfcState, setNfcState] = useState<NfcState | 'checking'>('checking')
   useEffect(() => {
@@ -235,6 +237,15 @@ export function SettingsScreen({
           ) : (
             <span className={`status-dot${nfcState === 'live' ? ' ok' : ''}`} />
           )}
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">NFC diagnostics</p>
+            <p className="row-sub">Check the chip, the switch, reader mode and the last tag UID.</p>
+          </div>
+          <button className="pill-btn" type="button" onClick={() => setShowNfcDiag(true)}>
+            Open
+          </button>
         </div>
       </div>
 
@@ -465,6 +476,8 @@ export function SettingsScreen({
           )}
         </div>
       </div>
+
+      {showNfcDiag && <NfcDiagnostics onClose={() => setShowNfcDiag(false)} />}
 
       <div className="about">
         <span className="about-brand">NFC Cardholder</span>

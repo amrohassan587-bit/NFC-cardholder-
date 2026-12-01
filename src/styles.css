@@ -2519,3 +2519,156 @@ button {
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ---------- unlock gate (fingerprint / face) ---------- */
+.unlock-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: center;
+}
+
+.unlock-badge {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: 0 0 0 1px var(--border);
+  animation: badge-pulse 3.4s ease-in-out infinite;
+}
+
+@keyframes badge-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+.unlock-sub {
+  margin: 0;
+  max-width: 300px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.unlock-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--danger);
+}
+
+.unlock-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  width: 100%;
+  max-width: 320px;
+  margin-top: 6px;
+}
+
+.pay-body .unlock-badge {
+  background: rgba(168, 199, 250, 0.14);
+  color: #dbe7ff;
+  box-shadow: 0 0 0 1px rgba(168, 199, 250, 0.28), 0 0 34px rgba(66, 133, 244, 0.32);
+}
+
+.pay-body .unlock-sub {
+  color: #9fb4d8;
+}
+
+.pay-body .unlock-error {
+  color: #ffb4b4;
+}
+
+.pay-body .unlock-actions .text-btn {
+  color: #9fb4d8;
+}
+
+/* ---------- NFC diagnostics ---------- */
+.diag {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.diag-verdict {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.diag-list {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--surface-2);
+}
+
+.diag-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.diag-row:last-child {
+  border-bottom: none;
+}
+
+.diag-key {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.diag-val {
+  font-size: 13px;
+  font-weight: 500;
+  text-align: right;
+  word-break: break-all;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.diag-val.ok {
+  color: var(--ok);
+}
+
+.diag-val.warn {
+  color: #f0b429;
+}
+
+.diag-val.bad {
+  color: var(--danger);
+  font-family: inherit;
+}
+
+.diag-val.idle {
+  color: var(--muted);
+  font-family: inherit;
+}
+
+.diag-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.diag-foot {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--muted);
+}

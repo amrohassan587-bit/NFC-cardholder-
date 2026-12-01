@@ -170,6 +170,26 @@ export function MoonIcon({ size = 24, className }: IconProps) {
   )
 }
 
+export function FingerprintIcon({ size = 24, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className} aria-hidden="true">
+      <path d="M12 4.5c-2.1 0-4 .8-5.4 2.2M18.6 8.6c.4 1 .6 2 .6 3.1v1.6M5.6 10.2v2.3c0 1.6.3 3.2.9 4.6" />
+      <path d="M9 20.5a14.6 14.6 0 0 1-1.1-4.9v-2.9a4.1 4.1 0 0 1 8.2 0v2.1M12 12.4v3.2c0 1.7.3 3.3.9 4.9" />
+      <path d="M8.6 16.7c.3 1.3.8 2.6 1.4 3.8" />
+    </svg>
+  )
+}
+
+export function FaceIcon({ size = 24, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className} aria-hidden="true">
+      <path d="M4 8V6.5A2.5 2.5 0 0 1 6.5 4H8M16 4h1.5A2.5 2.5 0 0 1 20 6.5V8M20 16v1.5a2.5 2.5 0 0 1-2.5 2.5H16M8 20H6.5A2.5 2.5 0 0 1 4 17.5V16" />
+      <path d="M9.2 10v1.4M14.8 10v1.4" />
+      <path d="M9.6 15c.7.7 1.5 1 2.4 1s1.7-.3 2.4-1" />
+    </svg>
+  )
+}
+
 export function NfcIcon({ size = 24, className }: IconProps) {
   return (
     <svg {...base(size)} className={className} aria-hidden="true">

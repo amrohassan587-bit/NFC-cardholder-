@@ -117,7 +117,7 @@ export function TapToPay({ card, currencyCode, onClose, onPaid }: TapToPayProps)
               ? 'NFC is listening — tap your phone on the terminal'
               : nfcState === 'checking'
                 ? 'Checking for NFC…'
-                : 'NFC is not available in this browser — use the button to simulate a tap'}
+                : 'NFC is not available here — use the button to simulate a tap'}
           </p>
 
           <div className="pay-card-slot">

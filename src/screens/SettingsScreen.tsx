@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { nfcSupported } from '../lib/cards'
+import { useState, useEffect } from 'react'
 import { initials } from '../lib/ui'
+import { nfcAvailable } from '../lib/nfc'
 import type { WalletState } from '../lib/types'
 import { LockIcon, MoonIcon, NfcIcon, PlusIcon, SunIcon } from '../components/Icons'
 import { useToast } from '../components/Toast'
@@ -24,7 +24,16 @@ export function SettingsScreen({
 }: Props) {
   const [confirmReset, setConfirmReset] = useState(false)
   const toast = useToast()
-  const supported = nfcSupported()
+  const [supported, setSupported] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    nfcAvailable().then((value) => {
+      if (!cancelled) setSupported(value)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   return (
     <div className="screen">
@@ -112,8 +121,8 @@ export function SettingsScreen({
               <p className="row-label">NFC payments</p>
               <p className="row-sub">
                 {supported
-                  ? 'Web NFC is available — hold your phone to a terminal.'
-                  : 'Not available in this browser. Tap simulation is on.'}
+                  ? 'NFC is available — hold your phone to a terminal.'
+                  : 'NFC is not available on this device. Tap simulation is on.'}
               </p>
             </div>
           </div>

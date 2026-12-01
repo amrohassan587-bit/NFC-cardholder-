@@ -1,0 +1,169 @@
+import { useState } from 'react'
+import { detectBrand, brandName, digitsOnly, expiryValid, formatExpiryInput, groupNumber, luhnValid } from '../lib/cards'
+import type { ThemeKey, WalletCard } from '../lib/types'
+import { BrandMark, ThemePicker } from './CardFace'
+import { Sheet } from './Sheet'
+
+interface AddCardSheetProps {
+  owner: string
+  onClose: () => void
+  onSave: (card: Omit<WalletCard, 'id' | 'createdAt' | 'frozen'>) => void
+}
+
+export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
+  const [nickname, setNickname] = useState('')
+  const [holder, setHolder] = useState(owner)
+  const [number, setNumber] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [cvv, setCvv] = useState('')
+  const [theme, setTheme] = useState<ThemeKey>('google')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+
+  const digits = digitsOnly(number)
+  const brand = detectBrand(digits)
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    const next: Record<string, string> = {}
+    if (!holder.trim()) next.holder = 'Enter the name on the card'
+    if (!luhnValid(digits)) next.number = 'Enter a valid card number'
+    if (!expiryValid(expiry)) next.expiry = 'Use MM/YY, a future date'
+    if (!/^\d{3,4}$/.test(cvv)) next.cvv = '3 or 4 digits'
+    setErrors(next)
+    if (Object.keys(next).length > 0) return
+
+    onSave({
+      nickname: nickname.trim() || (brand === 'card' ? 'Card' : brandName[brand]),
+      holder: holder.trim(),
+      number: digits,
+      expiry,
+      cvv,
+      theme,
+    })
+    onClose()
+  }
+
+  const fillDemo = () => {
+    setNumber('4242 4242 4242 4242')
+    setExpiry('08/29')
+    setCvv('123')
+    setHolder(holder || 'Alex Morgan')
+    setNickname(nickname || 'Everyday')
+    setErrors({})
+  }
+
+  return (
+    <Sheet title="Add a card" onClose={onClose}>
+      <form className="form" onSubmit={submit} noValidate>
+        <div className="field">
+          <label className="label" htmlFor="card-number">
+            Card number
+          </label>
+          <div className="input-row">
+            <input
+              id="card-number"
+              className="input input-mono"
+              inputMode="numeric"
+              autoComplete="cc-number"
+              placeholder="1234 5678 9012 3456"
+              value={groupNumber(digits)}
+              onChange={(event) => setNumber(digitsOnly(event.target.value).slice(0, 19))}
+              aria-invalid={Boolean(errors.number)}
+            />
+            {digits.length > 1 && (
+              <span className="input-brand">
+                <BrandMark number={digits} size="sm" />
+              </span>
+            )}
+          </div>
+          {errors.number ? (
+            <span className="error">{errors.number}</span>
+          ) : (
+            <span className="hint">{brand === 'card' ? 'Visa, Mastercard, Amex, Discover' : brandName[brand]}</span>
+          )}
+        </div>
+
+        <div className="field-row">
+          <div className="field">
+            <label className="label" htmlFor="card-expiry">
+              Expires
+            </label>
+            <input
+              id="card-expiry"
+              className="input input-mono"
+              inputMode="numeric"
+              autoComplete="cc-exp"
+              placeholder="MM/YY"
+              value={expiry}
+              onChange={(event) => setExpiry(formatExpiryInput(event.target.value))}
+              aria-invalid={Boolean(errors.expiry)}
+            />
+            {errors.expiry && <span className="error">{errors.expiry}</span>}
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="card-cvv">
+              CVV
+            </label>
+            <input
+              id="card-cvv"
+              className="input input-mono"
+              inputMode="numeric"
+              autoComplete="cc-csc"
+              placeholder="123"
+              value={cvv}
+              onChange={(event) => setCvv(digitsOnly(event.target.value).slice(0, 4))}
+              aria-invalid={Boolean(errors.cvv)}
+            />
+            {errors.cvv && <span className="error">{errors.cvv}</span>}
+          </div>
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="card-holder">
+            Name on card
+          </label>
+          <input
+            id="card-holder"
+            className="input"
+            autoComplete="cc-name"
+            placeholder="Alex Morgan"
+            value={holder}
+            onChange={(event) => setHolder(event.target.value)}
+            aria-invalid={Boolean(errors.holder)}
+          />
+          {errors.holder && <span className="error">{errors.holder}</span>}
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="card-nickname">
+            Nickname <span className="label-optional">optional</span>
+          </label>
+          <input
+            id="card-nickname"
+            className="input"
+            placeholder="Everyday, Travel, Work…"
+            value={nickname}
+            onChange={(event) => setNickname(event.target.value)}
+            maxLength={24}
+          />
+        </div>
+
+        <div className="field">
+          <span className="label">Card color</span>
+          <ThemePicker value={theme} onChange={setTheme} />
+        </div>
+
+        <button className="primary-btn" type="submit">
+          Add card
+        </button>
+        <button className="text-btn" type="button" onClick={fillDemo}>
+          Use a test card number
+        </button>
+        <p className="fine-print">
+          Cards are stored only on this device. This demo does not connect to a bank and never
+          sends card details anywhere.
+        </p>
+      </form>
+    </Sheet>
+  )
+}

@@ -1,0 +1,87 @@
+import { useEffect } from 'react'
+import { themeOf } from '../lib/cards'
+import type { Pass } from '../lib/types'
+import { Barcode } from './Barcode'
+import { CopyIcon, TrashIcon } from './Icons'
+import { useToast } from './Toast'
+
+interface Props {
+  pass: Pass
+  onClose: () => void
+  onRemove: () => void
+}
+
+const kindLabel: Record<Pass['kind'], string> = {
+  loyalty: 'Loyalty pass',
+  ticket: 'Ticket',
+  gift: 'Gift card',
+}
+
+export function PassSheet({ pass, onClose, onRemove }: Props) {
+  const toast = useToast()
+  const theme = themeOf(pass.theme)
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(pass.code)
+      toast('Pass number copied')
+    } catch {
+      toast('Copy is blocked by this browser')
+    }
+  }
+
+  return (
+    <div className="sheet-backdrop" role="presentation" onMouseDown={onClose}>
+      <div
+        className="pass-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={pass.title}
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <div className="pass-sheet-head" style={{ background: theme.bg, color: theme.fg }}>
+          <div>
+            <span className="pass-kind">{kindLabel[pass.kind]}</span>
+            <h2 className="pass-title-lg">{pass.title}</h2>
+            <p className="pass-subtitle">{pass.subtitle}</p>
+          </div>
+          <button className="icon-btn pass-close" type="button" onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </div>
+
+        <div className="pass-sheet-body">
+          <div className="barcode-panel">
+            <Barcode code={pass.code} height={84} />
+            <span className="barcode-code">{pass.code}</span>
+            <span className="barcode-hint">Show this at the counter</span>
+          </div>
+
+          <div className="pass-sheet-actions">
+            <button className="secondary-btn" type="button" onClick={copy}>
+              <CopyIcon size={18} /> Copy number
+            </button>
+            <button
+              className="secondary-btn danger-text"
+              type="button"
+              onClick={() => {
+                onRemove()
+                onClose()
+              }}
+            >
+              <TrashIcon size={18} /> Remove pass
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

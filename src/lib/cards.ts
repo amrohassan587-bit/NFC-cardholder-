@@ -1,0 +1,159 @@
+import type { ThemeKey } from './types'
+
+export interface CardTheme {
+  key: ThemeKey
+  name: string
+  bg: string
+  glow: string
+  fg: string
+}
+
+export const CARD_THEMES: CardTheme[] = [
+  {
+    key: 'obsidian',
+    name: 'Obsidian',
+    bg: 'linear-gradient(135deg, #3a3f47 0%, #171a1f 55%, #0a0b0d 100%)',
+    glow: '#5f6670',
+    fg: '#f4f5f7',
+  },
+  {
+    key: 'google',
+    name: 'Azure',
+    bg: 'linear-gradient(135deg, #7ab0ff 0%, #2b6fe3 45%, #123a8a 100%)',
+    glow: '#3b82f6',
+    fg: '#ffffff',
+  },
+  {
+    key: 'mint',
+    name: 'Mint',
+    bg: 'linear-gradient(135deg, #8be6b4 0%, #1e9e63 48%, #0b5137 100%)',
+    glow: '#34a853',
+    fg: '#062d1d',
+  },
+  {
+    key: 'ember',
+    name: 'Ember',
+    bg: 'linear-gradient(135deg, #ffb28a 0%, #e2542c 45%, #7a1c0c 100%)',
+    glow: '#ea5a35',
+    fg: '#2b0b02',
+  },
+  {
+    key: 'violet',
+    name: 'Violet',
+    bg: 'linear-gradient(135deg, #d3b6ff 0%, #8a4bf0 45%, #3d1a78 100%)',
+    glow: '#a142f4',
+    fg: '#ffffff',
+  },
+  {
+    key: 'gold',
+    name: 'Gold',
+    bg: 'linear-gradient(135deg, #fbe08a 0%, #d9a520 46%, #6f4d04 100%)',
+    glow: '#f0b429',
+    fg: '#241802',
+  },
+]
+
+export function themeOf(key: ThemeKey): CardTheme {
+  return CARD_THEMES.find((t) => t.key === key) ?? CARD_THEMES[0]
+}
+
+export type Brand = 'visa' | 'mastercard' | 'amex' | 'discover' | 'card'
+
+export function detectBrand(digits: string): Brand {
+  if (/^4/.test(digits)) return 'visa'
+  if (/^(5[1-5]|2[2-7])/.test(digits)) return 'mastercard'
+  if (/^3[47]/.test(digits)) return 'amex'
+  if (/^6(?:011|5)/.test(digits)) return 'discover'
+  return 'card'
+}
+
+export const brandName: Record<Brand, string> = {
+  visa: 'Visa',
+  mastercard: 'Mastercard',
+  amex: 'American Express',
+  discover: 'Discover',
+  card: 'Card',
+}
+
+export function digitsOnly(value: string): string {
+  return value.replace(/\D+/g, '')
+}
+
+export function groupNumber(digits: string): string {
+  if (!digits) return ''
+  if (/^3[47]/.test(digits)) {
+    return digits.replace(/(\d{4})(\d{0,6})(\d{0,5}).*/, (_m, a: string, b: string, c: string) =>
+      [a, b, c].filter(Boolean).join(' '),
+    )
+  }
+  return digits.replace(/(\d{4})(?=\d)/g, '$1 ').trim()
+}
+
+export function maskNumber(digits: string): string {
+  const last4 = digits.slice(-4)
+  return `•••• •••• •••• ${last4 || '••••'}`
+}
+
+export function last4(digits: string): string {
+  return digits.slice(-4) || '••••'
+}
+
+export function luhnValid(digits: string): boolean {
+  if (digits.length < 13 || digits.length > 19) return false
+  let sum = 0
+  let double = false
+  for (let i = digits.length - 1; i >= 0; i -= 1) {
+    let n = Number(digits[i])
+    if (double) {
+      n *= 2
+      if (n > 9) n -= 9
+    }
+    sum += n
+    double = !double
+  }
+  return sum % 10 === 0
+}
+
+export function formatExpiryInput(value: string): string {
+  const digits = digitsOnly(value).slice(0, 4)
+  if (digits.length <= 2) return digits
+  return `${digits.slice(0, 2)}/${digits.slice(2)}`
+}
+
+export function expiryValid(value: string): boolean {
+  const match = /^(\d{2})\/(\d{2})$/.exec(value)
+  if (!match) return false
+  const month = Number(match[1])
+  const year = 2000 + Number(match[2])
+  if (month < 1 || month > 12) return false
+  const now = new Date()
+  const end = new Date(year, month, 1)
+  return end > new Date(now.getFullYear(), now.getMonth(), 1)
+}
+
+export function cardLabel(card: { nickname: string; number: string }): string {
+  return card.nickname.trim() || `Card ending ${last4(card.number)}`
+}
+
+export function currency(value: number, currencyCode = 'USD'): string {
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: currencyCode,
+    minimumFractionDigits: 2,
+  }).format(value)
+}
+
+export function barcodeBars(code: string): number[] {
+  const bars: number[] = [2, 1, 1, 2]
+  const cleaned = code.replace(/\s+/g, '').toUpperCase() || 'WALLET'
+  for (let i = 0; i < cleaned.length; i += 1) {
+    const code0 = cleaned.charCodeAt(i)
+    bars.push(1 + (code0 % 3), 1 + ((code0 >> 2) % 2), 1 + ((code0 >> 3) % 3), 1)
+  }
+  bars.push(2, 1, 2)
+  return bars
+}
+
+export function nfcSupported(): boolean {
+  return typeof window !== 'undefined' && 'NDEFReader' in window
+}

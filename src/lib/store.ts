@@ -1,0 +1,279 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { Pass, Transaction, WalletCard, WalletState } from './types'
+
+const STORAGE_KEY = 'nfc-cardholder.v1'
+
+function uid(): string {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
+}
+
+function daysAgo(days: number, hour = 12, minute = 24): number {
+  const date = new Date()
+  date.setDate(date.getDate() - days)
+  date.setHours(hour, minute, 0, 0)
+  return date.getTime()
+}
+
+function seed(): WalletState {
+  const primaryCard: WalletCard = {
+    id: 'card-demo-visa',
+    nickname: 'Everyday',
+    holder: 'Alex Morgan',
+    number: '4242424242424242',
+    expiry: '08/29',
+    cvv: '123',
+    theme: 'google',
+    frozen: false,
+    createdAt: daysAgo(140),
+  }
+
+  const travelCard: WalletCard = {
+    id: 'card-demo-mc',
+    nickname: 'Travel',
+    holder: 'Alex Morgan',
+    number: '5555555555554444',
+    expiry: '11/28',
+    cvv: '737',
+    theme: 'obsidian',
+    frozen: false,
+    createdAt: daysAgo(62),
+  }
+
+  const transactions: Transaction[] = [
+    {
+      id: 'txn-1',
+      cardId: primaryCard.id,
+      merchant: 'Whole Foods Market',
+      amount: 64.28,
+      category: 'groceries',
+      date: daysAgo(0, 9, 12),
+      kind: 'purchase',
+      method: 'nfc',
+    },
+    {
+      id: 'txn-2',
+      cardId: primaryCard.id,
+      merchant: 'Blue Bottle Coffee',
+      amount: 6.75,
+      category: 'cafe',
+      date: daysAgo(0, 8, 5),
+      kind: 'purchase',
+      method: 'nfc',
+    },
+    {
+      id: 'txn-3',
+      cardId: travelCard.id,
+      merchant: 'Uber',
+      amount: 18.4,
+      category: 'transport',
+      date: daysAgo(1, 19, 41),
+      kind: 'purchase',
+      method: 'nfc',
+    },
+    {
+      id: 'txn-4',
+      cardId: primaryCard.id,
+      merchant: 'Uniqlo',
+      amount: 89.9,
+      category: 'shopping',
+      date: daysAgo(2, 15, 2),
+      kind: 'purchase',
+      method: 'online',
+    },
+    {
+      id: 'txn-5',
+      cardId: travelCard.id,
+      merchant: 'Spotify',
+      amount: 11.99,
+      category: 'digital',
+      date: daysAgo(4, 7, 30),
+      kind: 'purchase',
+      method: 'online',
+    },
+    {
+      id: 'txn-6',
+      cardId: primaryCard.id,
+      merchant: 'Shell',
+      amount: 52.1,
+      category: 'fuel',
+      date: daysAgo(5, 18, 22),
+      kind: 'purchase',
+      method: 'nfc',
+    },
+  ]
+
+  const passes: Pass[] = [
+    {
+      id: 'pass-1',
+      kind: 'loyalty',
+      title: 'Bean Club',
+      subtitle: 'Gold member · 340 beans',
+      code: 'BC-9930-2214',
+      theme: 'mint',
+      createdAt: daysAgo(40),
+    },
+    {
+      id: 'pass-2',
+      kind: 'ticket',
+      title: 'Northline Cinema',
+      subtitle: 'Screen 4 · Row F · Seat 12',
+      code: 'NL-7712-0802',
+      theme: 'violet',
+      createdAt: daysAgo(6),
+    },
+  ]
+
+  return {
+    owner: 'Alex Morgan',
+    cards: [primaryCard, travelCard],
+    defaultCardId: primaryCard.id,
+    transactions,
+    passes,
+    theme: 'dark',
+    requireUnlock: false,
+    currency: 'USD',
+  }
+}
+
+function load(): WalletState {
+  const base = seed()
+  if (typeof window === 'undefined') return base
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) return base
+    const parsed = JSON.parse(raw) as Partial<WalletState>
+    return {
+      ...base,
+      ...parsed,
+      cards: parsed.cards ?? base.cards,
+      transactions: parsed.transactions ?? base.transactions,
+      passes: parsed.passes ?? base.passes,
+    }
+  } catch {
+    return base
+  }
+}
+
+export interface WalletApi {
+  state: WalletState
+  addCard: (card: Omit<WalletCard, 'id' | 'createdAt' | 'frozen'>) => WalletCard
+  removeCard: (id: string) => void
+  toggleFreeze: (id: string) => void
+  setDefaultCard: (id: string) => void
+  addPass: (pass: Omit<Pass, 'id' | 'createdAt'>) => void
+  removePass: (id: string) => void
+  addTransaction: (txn: Omit<Transaction, 'id' | 'date'>) => void
+  setOwner: (name: string) => void
+  setTheme: (theme: 'dark' | 'light') => void
+  setRequireUnlock: (value: boolean) => void
+  reset: () => void
+}
+
+export function useWallet(): WalletApi {
+  const [state, setState] = useState<WalletState>(load)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    } catch {
+      /* storage can be unavailable in private mode */
+    }
+  }, [state])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = state.theme
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', state.theme === 'dark' ? '#0f1115' : '#f4f5f7')
+  }, [state.theme])
+
+  const addCard = useCallback<WalletApi['addCard']>((input) => {
+    const card: WalletCard = {
+      ...input,
+      id: uid(),
+      frozen: false,
+      createdAt: Date.now(),
+    }
+    setState((prev) => ({
+      ...prev,
+      cards: [...prev.cards, card],
+      defaultCardId: prev.defaultCardId ?? card.id,
+    }))
+    return card
+  }, [])
+
+  const removeCard = useCallback((id: string) => {
+    setState((prev) => {
+      const cards = prev.cards.filter((card) => card.id !== id)
+      return {
+        ...prev,
+        cards,
+        defaultCardId:
+          prev.defaultCardId === id ? (cards[0]?.id ?? null) : prev.defaultCardId,
+        transactions: prev.transactions.filter((txn) => txn.cardId !== id),
+      }
+    })
+  }, [])
+
+  const toggleFreeze = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      cards: prev.cards.map((card) =>
+        card.id === id ? { ...card, frozen: !card.frozen } : card,
+      ),
+    }))
+  }, [])
+
+  const setDefaultCard = useCallback((id: string) => {
+    setState((prev) => ({ ...prev, defaultCardId: id }))
+  }, [])
+
+  const addPass = useCallback<WalletApi['addPass']>((input) => {
+    setState((prev) => ({
+      ...prev,
+      passes: [...prev.passes, { ...input, id: uid(), createdAt: Date.now() }],
+    }))
+  }, [])
+
+  const removePass = useCallback((id: string) => {
+    setState((prev) => ({ ...prev, passes: prev.passes.filter((p) => p.id !== id) }))
+  }, [])
+
+  const addTransaction = useCallback<WalletApi['addTransaction']>((input) => {
+    setState((prev) => ({
+      ...prev,
+      transactions: [{ ...input, id: uid(), date: Date.now() }, ...prev.transactions],
+    }))
+  }, [])
+
+  const setOwner = useCallback((name: string) => {
+    setState((prev) => ({ ...prev, owner: name }))
+  }, [])
+
+  const setTheme = useCallback((theme: 'dark' | 'light') => {
+    setState((prev) => ({ ...prev, theme }))
+  }, [])
+
+  const setRequireUnlock = useCallback((value: boolean) => {
+    setState((prev) => ({ ...prev, requireUnlock: value }))
+  }, [])
+
+  const reset = useCallback(() => {
+    setState(seed())
+  }, [])
+
+  return {
+    state,
+    addCard,
+    removeCard,
+    toggleFreeze,
+    setDefaultCard,
+    addPass,
+    removePass,
+    addTransaction,
+    setOwner,
+    setTheme,
+    setRequireUnlock,
+    reset,
+  }
+}

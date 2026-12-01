@@ -1,0 +1,175 @@
+import { useState } from 'react'
+import { nfcSupported } from '../lib/cards'
+import { initials } from '../lib/ui'
+import type { WalletState } from '../lib/types'
+import { LockIcon, MoonIcon, NfcIcon, PlusIcon, SunIcon } from '../components/Icons'
+import { useToast } from '../components/Toast'
+
+interface Props {
+  state: WalletState
+  onChangeName: (name: string) => void
+  onTheme: (theme: 'dark' | 'light') => void
+  onRequireUnlock: (value: boolean) => void
+  onReset: () => void
+  onAddCard: () => void
+}
+
+export function SettingsScreen({
+  state,
+  onChangeName,
+  onTheme,
+  onRequireUnlock,
+  onReset,
+  onAddCard,
+}: Props) {
+  const [confirmReset, setConfirmReset] = useState(false)
+  const toast = useToast()
+  const supported = nfcSupported()
+
+  return (
+    <div className="screen">
+      <header className="topbar">
+        <div>
+          <p className="eyebrow">Account</p>
+          <h1 className="page-title">Settings</h1>
+        </div>
+      </header>
+
+      <div className="profile">
+        <span className="avatar-lg">{initials(state.owner) || 'W'}</span>
+        <div className="profile-fields">
+          <label className="label" htmlFor="owner-name">
+            Name on wallet
+          </label>
+          <input
+            id="owner-name"
+            className="name-input"
+            value={state.owner}
+            maxLength={40}
+            onChange={(event) => onChangeName(event.target.value)}
+            onBlur={() => toast('Profile saved')}
+          />
+          <span className="row-sub">
+            {state.cards.length} {state.cards.length === 1 ? 'card' : 'cards'} · {state.passes.length}{' '}
+            {state.passes.length === 1 ? 'pass' : 'passes'}
+          </span>
+        </div>
+      </div>
+
+      <h2 className="panel-title">Appearance</h2>
+      <div className="panel">
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Theme</p>
+            <p className="row-sub">Match the wallet to your phone.</p>
+          </div>
+          <div className="theme-toggle">
+            <button
+              type="button"
+              className={`theme-btn${state.theme === 'dark' ? ' active' : ''}`}
+              aria-pressed={state.theme === 'dark'}
+              onClick={() => onTheme('dark')}
+            >
+              <MoonIcon size={16} /> Dark
+            </button>
+            <button
+              type="button"
+              className={`theme-btn${state.theme === 'light' ? ' active' : ''}`}
+              aria-pressed={state.theme === 'light'}
+              onClick={() => onTheme('light')}
+            >
+              <SunIcon size={16} /> Light
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <h2 className="panel-title">Security</h2>
+      <div className="panel">
+        <div className="panel-row">
+          <div className="row-lead">
+            <LockIcon size={20} />
+            <div>
+              <p className="row-label">Ask before paying</p>
+              <p className="row-sub">Require a device unlock before every tap payment.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={state.requireUnlock}
+            aria-label="Ask before paying"
+            className={`switch${state.requireUnlock ? ' on' : ''}`}
+            onClick={() => onRequireUnlock(!state.requireUnlock)}
+          >
+            <span className="knob" />
+          </button>
+        </div>
+        <div className="panel-row">
+          <div className="row-lead">
+            <NfcIcon size={20} />
+            <div>
+              <p className="row-label">NFC payments</p>
+              <p className="row-sub">
+                {supported
+                  ? 'Web NFC is available — hold your phone to a terminal.'
+                  : 'Not available in this browser. Tap simulation is on.'}
+              </p>
+            </div>
+          </div>
+          <span className={`status-dot${supported ? ' ok' : ''}`} />
+        </div>
+      </div>
+
+      <h2 className="panel-title">Wallet</h2>
+      <div className="panel">
+        <button className="panel-row panel-button" type="button" onClick={onAddCard}>
+          <div className="row-lead">
+            <PlusIcon size={20} />
+            <div>
+              <p className="row-label">Add another card</p>
+              <p className="row-sub">Store cards on this device only.</p>
+            </div>
+          </div>
+          <span className="chevron">›</span>
+        </button>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Data</p>
+            <p className="row-sub">Cards, passes and payments live in this browser.</p>
+          </div>
+          {confirmReset ? (
+            <div className="reset-confirm">
+              <button className="secondary-btn secondary-sm" type="button" onClick={() => setConfirmReset(false)}>
+                Cancel
+              </button>
+              <button
+                className="danger-btn danger-sm"
+                type="button"
+                onClick={() => {
+                  onReset()
+                  setConfirmReset(false)
+                  toast('Wallet restored to demo data')
+                }}
+              >
+                Reset
+              </button>
+            </div>
+          ) : (
+            <button className="pill-btn" type="button" onClick={() => setConfirmReset(true)}>
+              Reset
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="about">
+        <span className="about-brand">NFC Cardholder</span>
+        <p>
+          A local-first demo wallet. No bank connection, no card network, and no data leaves this
+          device. Real tap payments require the phone's secure element and a payments provider.
+        </p>
+      </div>
+    </div>
+  )
+}

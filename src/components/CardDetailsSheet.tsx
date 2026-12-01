@@ -1,0 +1,158 @@
+import { useState } from 'react'
+import { cardLabel, currency, groupNumber, maskNumber } from '../lib/cards'
+import type { WalletCard } from '../lib/types'
+import { CardFace } from './CardFace'
+import { Sheet } from './Sheet'
+import { CopyIcon, ContactlessIcon, SnowflakeIcon, StarIcon, TrashIcon } from './Icons'
+import { useToast } from './Toast'
+
+interface Props {
+  card: WalletCard
+  isDefault: boolean
+  currencyCode: string
+  monthSpend: number
+  txnCount: number
+  onClose: () => void
+  onFreeze: () => void
+  onSetDefault: () => void
+  onRemove: () => void
+  onTap: () => void
+}
+
+export function CardDetailsSheet({
+  card,
+  isDefault,
+  currencyCode,
+  monthSpend,
+  txnCount,
+  onClose,
+  onFreeze,
+  onSetDefault,
+  onRemove,
+  onTap,
+}: Props) {
+  const [revealed, setRevealed] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const toast = useToast()
+
+  const copy = async (value: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      toast(`${what} copied`)
+    } catch {
+      toast('Copy is blocked by this browser')
+    }
+  }
+
+  return (
+    <Sheet title={cardLabel(card)} onClose={onClose}>
+      <div className="detail-card">
+        <CardFace card={card} revealed={revealed} />
+      </div>
+
+      <div className="detail-actions-top">
+        <button className="pill-btn" type="button" onClick={() => setRevealed((v) => !v)}>
+          {revealed ? 'Hide details' : 'Show card details'}
+        </button>
+        <span className="detail-badge">{isDefault ? 'Default card' : 'Active card'}</span>
+      </div>
+
+      <div className="detail-list">
+        <div className="detail-row">
+          <span className="detail-key">Card number</span>
+          <span className="detail-val detail-val-mono">
+            {revealed ? groupNumber(card.number) : maskNumber(card.number)}
+            <button
+              className="icon-btn icon-btn-sm"
+              type="button"
+              aria-label="Copy card number"
+              onClick={() => copy(card.number, 'Card number')}
+            >
+              <CopyIcon size={16} />
+            </button>
+          </span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">Expires</span>
+          <span className="detail-val detail-val-mono">
+            {revealed ? card.expiry : '••/••'}
+            <button
+              className="icon-btn icon-btn-sm"
+              type="button"
+              aria-label="Copy expiry"
+              onClick={() => copy(card.expiry, 'Expiry')}
+            >
+              <CopyIcon size={16} />
+            </button>
+          </span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">CVV</span>
+          <span className="detail-val detail-val-mono">
+            {revealed ? card.cvv : '•••'}
+            <button
+              className="icon-btn icon-btn-sm"
+              type="button"
+              aria-label="Copy CVV"
+              onClick={() => copy(card.cvv, 'CVV')}
+            >
+              <CopyIcon size={16} />
+            </button>
+          </span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">This month</span>
+          <span className="detail-val">
+            {currency(monthSpend, currencyCode)} · {txnCount} {txnCount === 1 ? 'payment' : 'payments'}
+          </span>
+        </div>
+      </div>
+
+      <div className="action-list">
+        <button className="action-row" type="button" onClick={onTap} disabled={card.frozen}>
+          <ContactlessIcon size={20} />
+          <span className="action-label">Tap to pay with this card</span>
+        </button>
+        <button className="action-row" type="button" onClick={onFreeze}>
+          <SnowflakeIcon size={20} />
+          <span className="action-label">{card.frozen ? 'Unfreeze card' : 'Freeze card'}</span>
+          <span className="action-state">{card.frozen ? 'Frozen' : 'Active'}</span>
+        </button>
+        <button className="action-row" type="button" onClick={onSetDefault} disabled={isDefault}>
+          <StarIcon size={20} filled={isDefault} />
+          <span className="action-label">Set as default</span>
+          {isDefault && <span className="action-state">Current</span>}
+        </button>
+        <button
+          className="action-row action-row-danger"
+          type="button"
+          onClick={() => setConfirming(true)}
+        >
+          <TrashIcon size={20} />
+          <span className="action-label">Remove card</span>
+        </button>
+      </div>
+
+      {confirming && (
+        <div className="confirm">
+          <p className="confirm-text">
+            Remove {cardLabel(card)}? Its payment history in this wallet will be deleted too.
+          </p>
+          <div className="confirm-actions">
+            <button className="secondary-btn" type="button" onClick={() => setConfirming(false)}>
+              Keep card
+            </button>
+            <button className="danger-btn" type="button" onClick={onRemove}>
+              Remove
+            </button>
+          </div>
+        </div>
+      )}
+
+      <p className="fine-print">
+        Card data stays on this device in local storage. Freezing only affects payments made from
+        this app.
+      </p>
+    </Sheet>
+  )
+}

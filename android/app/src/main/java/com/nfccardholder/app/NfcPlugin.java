@@ -10,6 +10,7 @@ import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.os.Bundle;
 import android.util.Base64;
+import android.util.Log;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -25,6 +26,7 @@ import java.util.Arrays;
 
 @CapacitorPlugin(name = "NFC")
 public class NfcPlugin extends Plugin {
+    private static final String TAG = "NfcPlugin";
     private NfcAdapter nfcAdapter;
     private boolean supported;
 
@@ -33,25 +35,30 @@ public class NfcPlugin extends Plugin {
         Activity activity = getActivity();
         nfcAdapter = NfcAdapter.getDefaultAdapter(activity);
         supported = (nfcAdapter != null);
+        Log.d(TAG, "load: adapter=" + (nfcAdapter == null ? "null" : nfcAdapter) + " supported=" + supported);
     }
 
     @PluginMethod
     public void isSupported(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("supported", supported);
+        Log.d(TAG, "isSupported -> " + supported);
         call.resolve(ret);
     }
 
     @PluginMethod
     public void getStatus(PluginCall call) {
         JSObject ret = new JSObject();
+        String status;
         if (!supported) {
-            ret.put("status", "NOT_SUPPORTED");
+            status = "NOT_SUPPORTED";
         } else if (nfcAdapter.isEnabled()) {
-            ret.put("status", "ENABLED");
+            status = "ENABLED";
         } else {
-            ret.put("status", "DISABLED");
+            status = "DISABLED";
         }
+        ret.put("status", status);
+        Log.d(TAG, "getStatus -> " + status);
         call.resolve(ret);
     }
 
@@ -69,7 +76,10 @@ public class NfcPlugin extends Plugin {
     @Override
     protected void handleOnResume() {
         super.handleOnResume();
-        if (!supported || nfcAdapter == null) return;
+        if (!supported || nfcAdapter == null) {
+            Log.d(TAG, "handleOnResume: not supported or no adapter");
+            return;
+        }
         Activity activity = getActivity();
         try {
             Intent intent = new Intent(activity, activity.getClass()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -81,7 +91,9 @@ public class NfcPlugin extends Plugin {
                     new IntentFilter(NfcAdapter.ACTION_TAG_DISCOVERED)
             };
             nfcAdapter.enableForegroundDispatch(activity, pi, filters, null);
-        } catch (Exception ignored) {
+            Log.d(TAG, "handleOnResume: foreground dispatch ENABLED");
+        } catch (Exception e) {
+            Log.e(TAG, "handleOnResume: enableForegroundDispatch failed", e);
         }
     }
 
@@ -91,18 +103,25 @@ public class NfcPlugin extends Plugin {
         if (!supported || nfcAdapter == null) return;
         try {
             nfcAdapter.disableForegroundDispatch(getActivity());
-        } catch (Exception ignored) {
+            Log.d(TAG, "handleOnPause: foreground dispatch DISABLED");
+        } catch (Exception e) {
+            Log.e(TAG, "handleOnPause: disableForegroundDispatch failed", e);
         }
     }
 
     @Override
     public void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
-        if (!supported || intent == null) return;
+        if (!supported || intent == null) {
+            Log.d(TAG, "handleOnNewIntent: not supported or null intent");
+            return;
+        }
         String action = intent.getAction();
+        Log.d(TAG, "handleOnNewIntent: action=" + action);
         if (!NfcAdapter.ACTION_NDEF_DISCOVERED.equals(action)
                 && !NfcAdapter.ACTION_TECH_DISCOVERED.equals(action)
                 && !NfcAdapter.ACTION_TAG_DISCOVERED.equals(action)) {
+            Log.d(TAG, "handleOnNewIntent: action not an NFC dispatch, ignoring");
             return;
         }
 
@@ -156,6 +175,8 @@ public class NfcPlugin extends Plugin {
         }
         data.put("tagInfo", tagInfo);
 
+        Log.d(TAG, "handleOnNewIntent: emitting nfcTag event, tag uid=" + tagInfo.optString("uid", "<none>"));
         notifyListeners("nfcTag", data);
+        Log.d(TAG, "handleOnNewIntent: notifyListeners returned");
     }
 }

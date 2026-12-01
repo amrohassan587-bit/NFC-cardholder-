@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react'
 import { initials } from '../lib/ui'
 import { nfcAvailable } from '../lib/nfc'
+import { CURRENCIES } from '../lib/currencies'
+import { requestNotificationPermission } from '../lib/notifications'
 import type { WalletState } from '../lib/types'
+import type { Category } from '../lib/types'
 import { LockIcon, MoonIcon, NfcIcon, PlusIcon, SunIcon } from '../components/Icons'
 import { useToast } from '../components/Toast'
 
@@ -11,9 +14,16 @@ interface Props {
   onTheme: (theme: 'dark' | 'light') => void
   onRequireUnlock: (value: boolean) => void
   onSetMonthlyBudget: (value: number | null) => void
+  onSetCategoryBudget: (category: Category, limit: number | null) => void
+  onSetPrivacyMode: (value: boolean) => void
+  onSetAutoLockMinutes: (value: number) => void
+  onSetTravelMode: (value: boolean) => void
+  onSetCurrency: (value: string) => void
   onReset: () => void
   onAddCard: () => void
   onImportWallet: (state: WalletState) => void
+  onClearNotifications: () => void
+  onMarkNotificationRead: (id: string) => void
 }
 
 export function SettingsScreen({
@@ -22,9 +32,16 @@ export function SettingsScreen({
   onTheme,
   onRequireUnlock,
   onSetMonthlyBudget,
+  onSetCategoryBudget,
+  onSetPrivacyMode,
+  onSetAutoLockMinutes,
+  onSetTravelMode,
+  onSetCurrency,
   onReset,
   onAddCard,
   onImportWallet,
+  onClearNotifications,
+  onMarkNotificationRead,
 }: Props) {
   const [confirmReset, setConfirmReset] = useState(false)
   const toast = useToast()
@@ -38,6 +55,9 @@ export function SettingsScreen({
       cancelled = true
     }
   }, [])
+
+  const [catBudgetCat, setCatBudgetCat] = useState<Category>('groceries')
+  const [catBudgetVal, setCatBudgetVal] = useState('')
 
   return (
     <div className="screen">
@@ -77,23 +97,26 @@ export function SettingsScreen({
             <p className="row-sub">Match the wallet to your phone.</p>
           </div>
           <div className="theme-toggle">
-            <button
-              type="button"
-              className={`theme-btn${state.theme === 'dark' ? ' active' : ''}`}
-              aria-pressed={state.theme === 'dark'}
-              onClick={() => onTheme('dark')}
-            >
+            <button type="button" className={`theme-btn${state.theme === 'dark' ? ' active' : ''}`} aria-pressed={state.theme === 'dark'} onClick={() => onTheme('dark')}>
               <MoonIcon size={16} /> Dark
             </button>
-            <button
-              type="button"
-              className={`theme-btn${state.theme === 'light' ? ' active' : ''}`}
-              aria-pressed={state.theme === 'light'}
-              onClick={() => onTheme('light')}
-            >
+            <button type="button" className={`theme-btn${state.theme === 'light' ? ' active' : ''}`} aria-pressed={state.theme === 'light'} onClick={() => onTheme('light')}>
               <SunIcon size={16} /> Light
             </button>
           </div>
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Currency</p>
+            <p className="row-sub">Display amounts in this currency.</p>
+          </div>
+          <select className="input" value={state.currency} onChange={(e) => onSetCurrency(e.target.value)}>
+            {CURRENCIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.code} {c.symbol}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
@@ -120,6 +143,58 @@ export function SettingsScreen({
         </div>
         <div className="panel-row">
           <div className="row-lead">
+            <LockIcon size={20} />
+            <div>
+              <p className="row-label">Privacy mode</p>
+              <p className="row-sub">Mask amounts and balances on screen.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={state.privacyMode}
+            aria-label="Privacy mode"
+            className={`switch${state.privacyMode ? ' on' : ''}`}
+            onClick={() => onSetPrivacyMode(!state.privacyMode)}
+          >
+            <span className="knob" />
+          </button>
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Auto-lock (minutes)</p>
+            <p className="row-sub">0 disables. Requires unlock after idle.</p>
+          </div>
+          <input
+            className="input input-mono budget-input"
+            type="number"
+            min="0"
+            step="1"
+            value={state.autoLockMinutes}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              if (Number.isFinite(n) && n >= 0) onSetAutoLockMinutes(n)
+            }}
+          />
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Travel mode</p>
+            <p className="row-sub">Prioritise your travel card and show foreign-friendly UI.</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={state.travelMode}
+            aria-label="Travel mode"
+            className={`switch${state.travelMode ? ' on' : ''}`}
+            onClick={() => onSetTravelMode(!state.travelMode)}
+          >
+            <span className="knob" />
+          </button>
+        </div>
+        <div className="panel-row">
+          <div className="row-lead">
             <NfcIcon size={20} />
             <div>
               <p className="row-label">NFC payments</p>
@@ -131,6 +206,104 @@ export function SettingsScreen({
             </div>
           </div>
           <span className={`status-dot${supported ? ' ok' : ''}`} />
+        </div>
+      </div>
+
+      <h2 className="panel-title">Notifications</h2>
+      <div className="panel">
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Browser notifications</p>
+            <p className="row-sub">Allow alerts for budget and large payments.</p>
+          </div>
+          <button
+            className="pill-btn"
+            type="button"
+            onClick={async () => {
+              const p = await requestNotificationPermission()
+              toast(p === 'granted' ? 'Notifications enabled' : 'Notifications not enabled')
+            }}
+          >
+            Enable
+          </button>
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Notifications ({state.notifications.length})</p>
+            <p className="row-sub">Recent alerts from this wallet.</p>
+          </div>
+          <button className="pill-btn" type="button" onClick={onClearNotifications}>
+            Clear
+          </button>
+        </div>
+        {state.notifications.slice(0, 8).map((n) => (
+          <div className="panel-row" key={n.id} onClick={() => onMarkNotificationRead(n.id)} style={{ cursor: 'pointer' }}>
+            <div>
+              <p className="row-label">{n.title}</p>
+              <p className="row-sub">{n.body}</p>
+            </div>
+            <span className={`status-dot${n.read ? '' : ' ok'}`} />
+          </div>
+        ))}
+      </div>
+
+      <h2 className="panel-title">Budget</h2>
+      <div className="panel">
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Monthly spending cap</p>
+            <p className="row-sub">Get a warning on the Activity tab when you pass it.</p>
+          </div>
+          <input
+            className="input input-mono budget-input"
+            type="number"
+            min="0"
+            step="1"
+            placeholder="No limit"
+            value={state.monthlyBudget ?? ''}
+            onChange={(event) => {
+              const raw = event.target.value
+              if (raw === '') {
+                onSetMonthlyBudget(null)
+                return
+              }
+              const n = Number(raw)
+              if (Number.isFinite(n) && n >= 0) onSetMonthlyBudget(n)
+            }}
+          />
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Category budget</p>
+            <p className="row-sub">Set a per-category cap.</p>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            <select className="input" value={catBudgetCat} onChange={(e) => setCatBudgetCat(e.target.value as Category)}>
+              {(['groceries', 'transport', 'cafe', 'shopping', 'fuel', 'digital', 'other'] as Category[]).map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <input
+              className="input input-mono budget-input"
+              type="number"
+              min="0"
+              step="1"
+              placeholder="limit"
+              value={catBudgetVal}
+              onChange={(e) => setCatBudgetVal(e.target.value)}
+            />
+            <button
+              className="pill-btn"
+              type="button"
+              onClick={() => {
+                const n = Number(catBudgetVal)
+                if (catBudgetVal === '') { onSetCategoryBudget(catBudgetCat, null); toast('Category budget cleared'); return }
+                if (Number.isFinite(n) && n >= 0) { onSetCategoryBudget(catBudgetCat, n); toast('Category budget set'); setCatBudgetVal('') }
+              }}
+            >
+              Set
+            </button>
+          </div>
         </div>
       </div>
 
@@ -162,46 +335,6 @@ export function SettingsScreen({
         </div>
         <div className="panel-row">
           <div>
-            <p className="row-label">Export activity (CSV)</p>
-            <p className="row-sub">Download all payments as a spreadsheet.</p>
-          </div>
-          <button
-            className="pill-btn"
-            type="button"
-            onClick={() => {
-              const rows = [
-                ['Date', 'Merchant', 'Category', 'Method', 'Amount', 'Card', 'Note'],
-                ...state.transactions.map((t) => {
-                  const card = state.cards.find((c) => c.id === t.cardId)
-                  return [
-                    new Date(t.date).toISOString(),
-                    t.merchant,
-                    t.category,
-                    t.method,
-                    t.amount.toFixed(2),
-                    card ? `${card.nickname} ••${card.number.slice(-4)}` : 'Removed card',
-                    t.note ?? '',
-                  ]
-                }),
-              ]
-              const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
-              const blob = new Blob([csv], { type: 'text/csv' })
-              const url = URL.createObjectURL(blob)
-              const a = document.createElement('a')
-              a.href = url
-              a.download = `nfc-cardholder-activity-${new Date().toISOString().slice(0, 10)}.csv`
-              document.body.appendChild(a)
-              a.click()
-              document.body.removeChild(a)
-              URL.revokeObjectURL(url)
-              toast('Activity exported')
-            }}
-          >
-            Export CSV
-          </button>
-        </div>
-        <div className="panel-row">
-          <div>
             <p className="row-label">Import wallet</p>
             <p className="row-sub">Restore from a backup file (replaces current data).</p>
           </div>
@@ -228,33 +361,6 @@ export function SettingsScreen({
               }}
             />
           </label>
-        </div>
-      </div>
-
-      <h2 className="panel-title">Budget</h2>
-      <div className="panel">
-        <div className="panel-row">
-          <div>
-            <p className="row-label">Monthly spending cap</p>
-            <p className="row-sub">Get a warning on the Activity tab when you pass it.</p>
-          </div>
-          <input
-            className="input input-mono budget-input"
-            type="number"
-            min="0"
-            step="1"
-            placeholder="No limit"
-            value={state.monthlyBudget ?? ''}
-            onChange={(event) => {
-              const raw = event.target.value
-              if (raw === '') {
-                onSetMonthlyBudget(null)
-                return
-              }
-              const n = Number(raw)
-              if (Number.isFinite(n) && n >= 0) onSetMonthlyBudget(n)
-            }}
-          />
         </div>
       </div>
 

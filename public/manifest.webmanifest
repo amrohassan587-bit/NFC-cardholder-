@@ -1,0 +1,17 @@
+{
+  "name": "NFC Cardholder",
+  "short_name": "Cardholder",
+  "description": "Keep your cards and passes in one place and pay with a tap.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f1115",
+  "theme_color": "#0f1115",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ],
+  "shortcuts": [
+    { "name": "Tap to pay", "short_name": "Pay", "description": "Start a tap payment", "url": "/?action=pay", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Activity", "short_name": "Activity", "description": "View recent payments", "url": "/?tab=activity", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

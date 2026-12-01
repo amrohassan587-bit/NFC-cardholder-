@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { syncStatusBar } from './native'
 import type { Pass, Transaction, WalletCard, WalletState } from './types'
+import type { Category } from './types'
 
 const STORAGE_KEY = 'nfc-cardholder.v1'
 
@@ -112,6 +113,7 @@ function seed(): WalletState {
       code: 'BC-9930-2214',
       theme: 'mint',
       createdAt: daysAgo(40),
+      balance: 340,
     },
     {
       id: 'pass-2',
@@ -134,6 +136,13 @@ function seed(): WalletState {
     requireUnlock: false,
     currency: 'USD',
     monthlyBudget: null,
+    categoryBudgets: [],
+    privacyMode: false,
+    autoLockMinutes: 0,
+    travelMode: false,
+    lastActive: Date.now(),
+    dismissedAlerts: [],
+    notifications: [],
   }
 }
 
@@ -151,6 +160,13 @@ function load(): WalletState {
       transactions: parsed.transactions ?? base.transactions,
       passes: parsed.passes ?? base.passes,
       monthlyBudget: parsed.monthlyBudget ?? base.monthlyBudget,
+      categoryBudgets: parsed.categoryBudgets ?? base.categoryBudgets,
+      privacyMode: parsed.privacyMode ?? base.privacyMode,
+      autoLockMinutes: parsed.autoLockMinutes ?? base.autoLockMinutes,
+      travelMode: parsed.travelMode ?? base.travelMode,
+      lastActive: parsed.lastActive ?? base.lastActive,
+      dismissedAlerts: parsed.dismissedAlerts ?? base.dismissedAlerts,
+      notifications: parsed.notifications ?? base.notifications,
     }
   } catch {
     return base
@@ -172,8 +188,19 @@ export interface WalletApi {
   setTheme: (theme: 'dark' | 'light') => void
   setRequireUnlock: (value: boolean) => void
   setMonthlyBudget: (value: number | null) => void
+  setCategoryBudget: (category: Category, limit: number | null) => void
+  setPrivacyMode: (value: boolean) => void
+  setAutoLockMinutes: (value: number) => void
+  setTravelMode: (value: boolean) => void
+  setCurrency: (value: string) => void
+  addNotification: (n: { title: string; body: string; level?: 'info' | 'warning' | 'danger' }) => void
+  markNotificationRead: (id: string) => void
+  clearNotifications: () => void
+  touchActive: () => void
+  dismissAlert: (id: string) => void
   reset: () => void
   importState: (next: WalletState) => void
+  updatePass: (id: string, patch: Partial<Omit<Pass, 'id' | 'createdAt'>>) => void
 }
 
 export function useWallet(): WalletApi {
@@ -247,6 +274,13 @@ export function useWallet(): WalletApi {
     setState((prev) => ({ ...prev, passes: prev.passes.filter((p) => p.id !== id) }))
   }, [])
 
+  const updatePass = useCallback((id: string, patch: Partial<Omit<Pass, 'id' | 'createdAt'>>) => {
+    setState((prev) => ({
+      ...prev,
+      passes: prev.passes.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+    }))
+  }, [])
+
   const addTransaction = useCallback<WalletApi['addTransaction']>((input) => {
     setState((prev) => ({
       ...prev,
@@ -284,6 +318,64 @@ export function useWallet(): WalletApi {
     setState((prev) => ({ ...prev, monthlyBudget: value }))
   }, [])
 
+  const setCategoryBudget = useCallback((category: Category, limit: number | null) => {
+    setState((prev) => {
+      const others = prev.categoryBudgets.filter((b) => b.category !== category)
+      if (limit === null) return { ...prev, categoryBudgets: others }
+      return { ...prev, categoryBudgets: [...others, { category, limit }] }
+    })
+  }, [])
+
+  const setPrivacyMode = useCallback((value: boolean) => {
+    setState((prev) => ({ ...prev, privacyMode: value }))
+  }, [])
+
+  const setAutoLockMinutes = useCallback((value: number) => {
+    setState((prev) => ({ ...prev, autoLockMinutes: value }))
+  }, [])
+
+  const setTravelMode = useCallback((value: boolean) => {
+    setState((prev) => ({ ...prev, travelMode: value }))
+  }, [])
+
+  const setCurrency = useCallback((value: string) => {
+    setState((prev) => ({ ...prev, currency: value }))
+  }, [])
+
+  const addNotification = useCallback((n: { title: string; body: string; level?: 'info' | 'warning' | 'danger' }) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: [
+        { id: uid(), title: n.title, body: n.body, level: n.level ?? 'info', createdAt: Date.now(), read: false },
+        ...prev.notifications,
+      ].slice(0, 50),
+    }))
+  }, [])
+
+  const markNotificationRead = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      notifications: prev.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)),
+    }))
+  }, [])
+
+  const clearNotifications = useCallback(() => {
+    setState((prev) => ({ ...prev, notifications: [] }))
+  }, [])
+
+  const touchActive = useCallback(() => {
+    setState((prev) => ({ ...prev, lastActive: Date.now() }))
+  }, [])
+
+  const dismissAlert = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      dismissedAlerts: prev.dismissedAlerts.includes(id)
+        ? prev.dismissedAlerts
+        : [...prev.dismissedAlerts, id],
+    }))
+  }, [])
+
   const reset = useCallback(() => {
     setState(seed())
   }, [])
@@ -300,6 +392,7 @@ export function useWallet(): WalletApi {
     setDefaultCard,
     addPass,
     removePass,
+    updatePass,
     addTransaction,
     removeTransaction,
     updateTransaction,
@@ -307,6 +400,16 @@ export function useWallet(): WalletApi {
     setTheme,
     setRequireUnlock,
     setMonthlyBudget,
+    setCategoryBudget,
+    setPrivacyMode,
+    setAutoLockMinutes,
+    setTravelMode,
+    setCurrency,
+    addNotification,
+    markNotificationRead,
+    clearNotifications,
+    touchActive,
+    dismissAlert,
     reset,
     importState,
   }

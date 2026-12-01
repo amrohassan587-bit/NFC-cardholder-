@@ -15,6 +15,7 @@ import { useState } from 'react'
 
 interface Props {
   state: WalletState
+  privacyMode?: boolean
   index: number
   onIndexChange: (index: number) => void
   onOpenCard: (card: WalletCard) => void
@@ -28,6 +29,7 @@ interface Props {
 
 export function WalletScreen({
   state,
+  privacyMode,
   index,
   onIndexChange,
   onOpenCard,
@@ -159,7 +161,7 @@ export function WalletScreen({
                       {timeLabel(txn.date)} · {card ? `${card.nickname || 'Card'} ••${last4(card.number)}` : 'Card'}
                     </span>
                   </span>
-                  <span className="txn-amount">{currency(txn.amount, currencyCode)}</span>
+                  <span className="txn-amount">{privacyMode ? '••••' : currency(txn.amount, currencyCode)}</span>
                 </li>
               )
             })}

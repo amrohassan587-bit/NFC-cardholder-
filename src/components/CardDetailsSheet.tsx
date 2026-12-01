@@ -10,6 +10,7 @@ interface Props {
   card: WalletCard
   isDefault: boolean
   currencyCode: string
+  privacyMode?: boolean
   monthSpend: number
   txnCount: number
   onClose: () => void
@@ -23,6 +24,7 @@ export function CardDetailsSheet({
   card,
   isDefault,
   currencyCode,
+  privacyMode,
   monthSpend,
   txnCount,
   onClose,
@@ -116,7 +118,7 @@ export function CardDetailsSheet({
         <div className="detail-row">
           <span className="detail-key">This month</span>
           <span className="detail-val">
-            {currency(monthSpend, currencyCode)} · {txnCount} {txnCount === 1 ? 'payment' : 'payments'}
+            {privacyMode ? '••••' : currency(monthSpend, currencyCode)} · {txnCount} {txnCount === 1 ? 'payment' : 'payments'}
           </span>
         </div>
       </div>

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useWallet } from './lib/store'
 import { useBackButton } from './lib/native'
 import { currency } from './lib/cards'
+import { requestUnlock } from './lib/biometric'
+import { notify } from './lib/notifications'
 import type { Pass, WalletCard } from './lib/types'
 import { ToastProvider, useToast } from './components/Toast'
 import { ActivityScreen } from './screens/ActivityScreen'
@@ -26,6 +28,19 @@ function WalletApp() {
   const [passOpenId, setPassOpenId] = useState<string | null>(null)
   const [addCardOpen, setAddCardOpen] = useState(false)
   const [tapCardId, setTapCardId] = useState<string | null>(null)
+  const [locked, setLocked] = useState(false)
+
+  // Handle PWA shortcut query params.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const t = params.get('tab')
+    if (t === 'activity' || t === 'settings' || t === 'wallet') setTab(t as Tab)
+    if (params.get('action') === 'pay') {
+      // defer tap until cards ready
+      setTimeout(() => startTap(), 100)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     if (index > state.cards.length - 1) setIndex(Math.max(0, state.cards.length - 1))
@@ -35,13 +50,59 @@ function WalletApp() {
     window.scrollTo(0, 0)
   }, [tab])
 
-  // From Activity/Settings, back returns to the wallet instead of leaving the app.
-  useBackButton(tab === 'wallet' ? null : () => setTab('wallet'))
+  // Auto-lock: if idle too long, require unlock.
+  useEffect(() => {
+    if (!state.autoLockMinutes || state.autoLockMinutes <= 0) return
+    const check = () => {
+      if (Date.now() - state.lastActive > state.autoLockMinutes * 60000) {
+        setLocked(true)
+      }
+    }
+    const id = window.setInterval(check, 15000)
+    const onVis = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis) }
+  }, [state.autoLockMinutes, state.lastActive])
+
+  // Touch active on any user interaction.
+  useEffect(() => {
+    const touch = () => wallet.touchActive()
+    window.addEventListener('pointerdown', touch, { passive: true })
+    window.addEventListener('keydown', touch)
+    return () => { window.removeEventListener('pointerdown', touch); window.removeEventListener('keydown', touch) }
+  }, [wallet])
+
+  // Expiry alerts once per session-ish (guarded by dismissedAlerts).
+  useEffect(() => {
+    state.cards.forEach((c) => {
+      if (c.expiry && expirySoonCard(c.expiry) && !state.dismissedAlerts.includes(`card-expiry-${c.id}`)) {
+        wallet.addNotification({ title: 'Card expiring soon', body: `${c.nickname || 'Card'} expires ${c.expiry}.`, level: 'warning' })
+        notify('Card expiring soon', `${c.nickname || 'Card'} expires ${c.expiry}.`)
+        wallet.dismissAlert(`card-expiry-${c.id}`)
+      }
+    })
+    state.passes.forEach((p) => {
+      if (p.expiry && expirySoonPass(p.expiry) && !state.dismissedAlerts.includes(`pass-expiry-${p.id}`)) {
+        wallet.addNotification({ title: 'Pass expiring soon', body: `${p.title} expires ${p.expiry}.`, level: 'warning' })
+        notify('Pass expiring soon', `${p.title} expires ${p.expiry}.`)
+        wallet.dismissAlert(`pass-expiry-${p.id}`)
+      }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useBackButton(tab === 'wallet' && !locked ? null : () => {
+    if (locked) return
+    if (tab !== 'wallet') setTab('wallet')
+  })
 
   const openCard = state.cards.find((card) => card.id === cardOpenId) ?? null
   const openPass = state.passes.find((pass) => pass.id === passOpenId) ?? null
   const tapCard = state.cards.find((card) => card.id === tapCardId) ?? null
-  const defaultCard = state.cards.find((card) => card.id === state.defaultCardId) ?? state.cards[0] ?? null
+  // travel mode prefers travel-named card, else default
+  const defaultCard = state.travelMode
+    ? (state.cards.find((c) => /travel/i.test(c.nickname)) ?? state.cards.find((c) => c.id === state.defaultCardId) ?? state.cards[0] ?? null)
+    : (state.cards.find((c) => c.id === state.defaultCardId) ?? state.cards[0] ?? null)
 
   const monthTotals = useMemo(() => {
     const start = new Date()
@@ -81,11 +142,32 @@ function WalletApp() {
     toast('Pass added')
   }
 
+  const handleUnlock = async () => {
+    const ok = await requestUnlock('Unlock your wallet')
+    if (ok) {
+      setLocked(false)
+      wallet.touchActive()
+    } else {
+      toast('Unlock cancelled')
+    }
+  }
+
   return (
     <div className="app">
+      {locked && (
+        <div className="lock-overlay" role="dialog" aria-modal="true" aria-label="Wallet locked">
+          <div className="lock-card">
+            <h2>Wallet locked</h2>
+            <p>Verify your identity to continue.</p>
+            <button className="primary-btn" type="button" onClick={handleUnlock}>Unlock</button>
+          </div>
+        </div>
+      )}
+
       {tab === 'wallet' && (
         <WalletScreen
           state={state}
+          privacyMode={state.privacyMode}
           index={index}
           onIndexChange={setIndex}
           onOpenCard={(card) => setCardOpenId(card.id)}
@@ -103,9 +185,11 @@ function WalletApp() {
           transactions={state.transactions}
           cards={state.cards}
           currencyCode={state.currency}
+          privacyMode={state.privacyMode}
+          monthlyBudget={state.monthlyBudget}
+          categoryBudgets={state.categoryBudgets}
           onRemoveTransaction={wallet.removeTransaction}
           onUpdateTransaction={wallet.updateTransaction}
-          monthlyBudget={state.monthlyBudget}
         />
       )}
 
@@ -116,6 +200,11 @@ function WalletApp() {
           onTheme={wallet.setTheme}
           onRequireUnlock={wallet.setRequireUnlock}
           onSetMonthlyBudget={wallet.setMonthlyBudget}
+          onSetCategoryBudget={wallet.setCategoryBudget}
+          onSetPrivacyMode={wallet.setPrivacyMode}
+          onSetAutoLockMinutes={wallet.setAutoLockMinutes}
+          onSetTravelMode={wallet.setTravelMode}
+          onSetCurrency={wallet.setCurrency}
           onReset={() => {
             wallet.reset()
             setIndex(0)
@@ -126,6 +215,8 @@ function WalletApp() {
             setIndex(0)
             toast('Wallet imported')
           }}
+          onClearNotifications={wallet.clearNotifications}
+          onMarkNotificationRead={wallet.markNotificationRead}
         />
       )}
 
@@ -164,6 +255,7 @@ function WalletApp() {
           card={openCard}
           isDefault={openCard.id === state.defaultCardId}
           currencyCode={state.currency}
+          privacyMode={state.privacyMode}
           monthSpend={monthTotals.get(openCard.id)?.spend ?? 0}
           txnCount={monthTotals.get(openCard.id)?.count ?? 0}
           onClose={() => setCardOpenId(null)}
@@ -194,11 +286,13 @@ function WalletApp() {
       {openPass && (
         <PassSheet
           pass={openPass}
+          currencyCode={state.currency}
           onClose={() => setPassOpenId(null)}
           onRemove={() => {
             wallet.removePass(openPass.id)
             toast('Pass removed')
           }}
+          onUpdate={wallet.updatePass}
         />
       )}
 
@@ -206,9 +300,10 @@ function WalletApp() {
         <TapToPay
           card={tapCard}
           currencyCode={state.currency}
+          privacyMode={state.privacyMode}
           requireUnlock={state.requireUnlock}
           onClose={() => setTapCardId(null)}
-          onPaid={({ merchant, amount, category, method }) => {
+          onPaid={({ merchant, amount, category, method, receiptPhoto }) => {
             wallet.addTransaction({
               cardId: tapCard.id,
               merchant,
@@ -216,13 +311,43 @@ function WalletApp() {
               category,
               kind: 'purchase',
               method,
+              receiptPhoto,
             })
+            // notifications
+            if (state.monthlyBudget && amount > 0) {
+              const start = new Date(); start.setDate(1); start.setHours(0,0,0,0)
+              const monthTotal = state.transactions.filter(t => t.date >= start.getTime() && t.kind === 'purchase').reduce((s,t)=>s+t.amount,0) + amount
+              if (monthTotal > state.monthlyBudget && !state.dismissedAlerts.includes('budget-exceeded')) {
+                wallet.addNotification({ title: 'Budget exceeded', body: `You've passed your monthly budget of ${currency(state.monthlyBudget, state.currency)}.`, level: 'danger' })
+                notify('Budget exceeded', `Monthly spend is now ${currency(monthTotal, state.currency)}.`)
+                wallet.dismissAlert('budget-exceeded')
+              }
+            }
+            if (amount >= 100) {
+              wallet.addNotification({ title: 'Large payment', body: `${currency(amount, state.currency)} at ${merchant}.`, level: 'warning' })
+            }
             toast(`Paid ${currency(amount, state.currency)} at ${merchant}`)
           }}
         />
       )}
     </div>
   )
+}
+
+function expirySoonCard(value: string): boolean {
+  const match = /^(\d{2})\/(\d{2})$/.exec(value)
+  if (!match) return false
+  const month = Number(match[1]); const year = 2000 + Number(match[2])
+  const end = new Date(year, month, 0)
+  const diff = (end.getTime() - Date.now()) / 86400000
+  return diff >= 0 && diff <= 60
+}
+function expirySoonPass(value: string): boolean {
+  // pass expiry is ISO date
+  const d = new Date(value)
+  if (isNaN(d.getTime())) return false
+  const diff = (d.getTime() - Date.now()) / 86400000
+  return diff >= 0 && diff <= 30
 }
 
 export default function App() {

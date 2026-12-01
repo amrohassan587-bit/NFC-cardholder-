@@ -21,6 +21,7 @@ const MERCHANTS: { name: string; category: Category; min: number; max: number }[
 interface TapToPayProps {
   card: WalletCard
   currencyCode: string
+  privacyMode?: boolean
   requireUnlock?: boolean
   onClose: () => void
   onPaid: (payment: {
@@ -28,6 +29,7 @@ interface TapToPayProps {
     amount: number
     category: Category
     method: 'nfc'
+    receiptPhoto?: string
   }) => void
 }
 

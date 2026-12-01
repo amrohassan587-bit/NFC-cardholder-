@@ -13,6 +13,8 @@ export type Category =
 
 export type PassKind = 'loyalty' | 'ticket' | 'gift'
 
+export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'JPY' | 'CAD' | 'AUD' | 'CHF' | 'INR'
+
 export interface WalletCard {
   id: string
   nickname: string
@@ -23,6 +25,7 @@ export interface WalletCard {
   theme: ThemeKey
   frozen: boolean
   createdAt: number
+  photo?: string
 }
 
 export interface Transaction {
@@ -35,6 +38,8 @@ export interface Transaction {
   kind: TransKind
   method: 'nfc' | 'online'
   note?: string
+  receiptPhoto?: string
+  flagged?: boolean
 }
 
 export interface Pass {
@@ -46,6 +51,12 @@ export interface Pass {
   theme: ThemeKey
   createdAt: number
   expiry?: string
+  balance?: number
+}
+
+export interface CategoryBudget {
+  category: Category
+  limit: number
 }
 
 export interface WalletState {
@@ -58,4 +69,11 @@ export interface WalletState {
   requireUnlock: boolean
   currency: string
   monthlyBudget: number | null
+  categoryBudgets: CategoryBudget[]
+  privacyMode: boolean
+  autoLockMinutes: number
+  travelMode: boolean
+  lastActive: number
+  dismissedAlerts: string[]
+  notifications: { id: string; title: string; body: string; level: 'info' | 'warning' | 'danger'; createdAt: number; read: boolean }[]
 }

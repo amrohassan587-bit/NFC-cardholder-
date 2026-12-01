@@ -2241,3 +2241,79 @@ button {
 .pass-expiry.expired {
   color: var(--danger);
 }
+
+/* Lock overlay */
+.lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(6px);
+}
+.lock-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 24px;
+  text-align: center;
+  max-width: 320px;
+  width: 90%;
+}
+.lock-card h2 { margin: 0 0 8px; }
+.lock-card p { color: var(--muted); margin: 0 0 16px; }
+
+/* Subscriptions */
+.subscriptions { margin-bottom: 12px; }
+.sub-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sub-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-2);
+  font-size: 16px;
+}
+.sub-main { flex: 1; display: flex; flex-direction: column; }
+.flag-badge { margin-left: 6px; color: #f0b429; font-size: 12px; }
+.merchant-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+
+/* Forecast */
+.forecast {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+}
+.forecast-label { color: var(--muted); font-size: 13px; }
+.forecast-value { font-weight: 700; }
+
+/* Category budgets */
+.cat-budgets { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.cat-budget-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.cat-budget-row .budget-bar { flex: 1; height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+.cat-budget-row .budget-bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.budget-over { color: var(--danger); }
+
+/* Export row */
+.export-row { display: flex; gap: 8px; justify-content: center; margin: 12px 0; flex-wrap: wrap; }
+
+/* Pass balance */
+.pass-balance { text-align: center; font-weight: 600; margin: 8px 0; }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

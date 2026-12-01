@@ -8,8 +8,10 @@ import { useToast } from './Toast'
 
 interface Props {
   pass: Pass
+  currencyCode: string
   onClose: () => void
   onRemove: () => void
+  onUpdate?: (id: string, patch: Partial<Omit<Pass, 'id' | 'createdAt'>>) => void
 }
 
 const kindLabel: Record<Pass['kind'], string> = {
@@ -67,6 +69,20 @@ export function PassSheet({ pass, onClose, onRemove }: Props) {
     }
   }
 
+  const writeTag = async () => {
+    if (!('NDEFWriter' in window)) {
+      toast('NFC writing not supported in this browser')
+      return
+    }
+    try {
+      const writer = new (window as any).NDEFWriter()
+      await writer.write({ records: [{ recordType: 'text', data: pass.code }] })
+      toast('Hold an NFC tag to your phone to write')
+    } catch {
+      toast('Could not start NFC write')
+    }
+  }
+
   return (
     <div className="sheet-backdrop" role="presentation" onMouseDown={onClose}>
       <div
@@ -94,6 +110,10 @@ export function PassSheet({ pass, onClose, onRemove }: Props) {
             <span className="barcode-hint">Show this at the counter</span>
           </div>
 
+          {typeof pass.balance === 'number' && (
+            <p className="pass-balance">Balance: {pass.balance}</p>
+          )}
+
           {pass.expiry && (
             <p className={`pass-expiry${expiryExpired(pass.expiry) ? ' expired' : expirySoon(pass.expiry) ? ' soon' : ''}`}>
               {expiryExpired(pass.expiry)
@@ -107,6 +127,9 @@ export function PassSheet({ pass, onClose, onRemove }: Props) {
           <div className="pass-sheet-actions">
             <button className="secondary-btn" type="button" onClick={copy}>
               <CopyIcon size={18} /> Copy number
+            </button>
+            <button className="secondary-btn" type="button" onClick={writeTag}>
+              Write to NFC tag
             </button>
             <button
               className="secondary-btn danger-text"

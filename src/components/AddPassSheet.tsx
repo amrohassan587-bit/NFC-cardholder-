@@ -27,6 +27,7 @@ export function AddPassSheet({ onClose, onSave }: AddPassSheetProps) {
   const [title, setTitle] = useState('')
   const [subtitle, setSubtitle] = useState('')
   const [code, setCode] = useState(randomCode)
+  const [expiry, setExpiry] = useState('')
   const [kind, setKind] = useState<PassKind>('loyalty')
   const [theme, setTheme] = useState<ThemeKey>('mint')
   const [error, setError] = useState('')
@@ -43,6 +44,7 @@ export function AddPassSheet({ onClose, onSave }: AddPassSheetProps) {
       subtitle: subtitle.trim() || KINDS.find((item) => item.key === kind)?.label || 'Pass',
       code: code.trim().toUpperCase() || randomCode(),
       theme,
+      expiry: expiry.trim() || undefined,
     })
     onClose()
   }
@@ -113,6 +115,20 @@ export function AddPassSheet({ onClose, onSave }: AddPassSheetProps) {
             maxLength={24}
           />
           <span className="hint">Scanned at the counter — edit if your pass has its own number.</span>
+        </div>
+
+        <div className="field">
+          <label className="label" htmlFor="pass-expiry">
+            Expires <span className="label-optional">optional</span>
+          </label>
+          <input
+            id="pass-expiry"
+            className="input input-mono"
+            placeholder="MM/YY"
+            value={expiry}
+            onChange={(event) => setExpiry(event.target.value)}
+            maxLength={5}
+          />
         </div>
 
         <div className="field">

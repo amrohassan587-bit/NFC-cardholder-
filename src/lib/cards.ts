@@ -120,6 +120,26 @@ export function formatExpiryInput(value: string): string {
   return `${digits.slice(0, 2)}/${digits.slice(2)}`
 }
 
+export function expirySoon(value: string, withinDays = 60): boolean {
+  const match = /^(\d{2})\/(\d{2})$/.exec(value)
+  if (!match) return false
+  const month = Number(match[1])
+  const year = 2000 + Number(match[2])
+  const end = new Date(year, month, 0)
+  const now = new Date()
+  const diff = (end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+  return diff >= 0 && diff <= withinDays
+}
+
+export function expiryExpired(value: string): boolean {
+  const match = /^(\d{2})\/(\d{2})$/.exec(value)
+  if (!match) return false
+  const month = Number(match[1])
+  const year = 2000 + Number(match[2])
+  const end = new Date(year, month, 0)
+  return end.getTime() < new Date().getTime()
+}
+
 export function expiryValid(value: string): boolean {
   const match = /^(\d{2})\/(\d{2})$/.exec(value)
   if (!match) return false

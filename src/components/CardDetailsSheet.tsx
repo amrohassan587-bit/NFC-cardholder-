@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { cardLabel, currency, groupNumber, maskNumber } from '../lib/cards'
+import { cardLabel, currency, expiryExpired, expirySoon, groupNumber, maskNumber } from '../lib/cards'
 import type { WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
 import { Sheet } from './Sheet'
@@ -62,6 +62,13 @@ export function CardDetailsSheet({
         </button>
         <span className="detail-badge">{isDefault ? 'Default card' : 'Active card'}</span>
       </div>
+      {(expirySoon(card.expiry) || expiryExpired(card.expiry)) && (
+        <p className={`card-expiry-warn${expiryExpired(card.expiry) ? ' expired' : ''}`}>
+          {expiryExpired(card.expiry)
+            ? 'This card has expired — update or remove it.'
+            : 'This card expires soon — check the date before paying.'}
+        </p>
+      )}
 
       <div className="detail-list">
         <div className="detail-row">

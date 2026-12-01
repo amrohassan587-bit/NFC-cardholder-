@@ -10,6 +10,7 @@ interface Props {
   onChangeName: (name: string) => void
   onTheme: (theme: 'dark' | 'light') => void
   onRequireUnlock: (value: boolean) => void
+  onSetMonthlyBudget: (value: number | null) => void
   onReset: () => void
   onAddCard: () => void
   onImportWallet: (state: WalletState) => void
@@ -20,6 +21,7 @@ export function SettingsScreen({
   onChangeName,
   onTheme,
   onRequireUnlock,
+  onSetMonthlyBudget,
   onReset,
   onAddCard,
   onImportWallet,
@@ -102,7 +104,7 @@ export function SettingsScreen({
             <LockIcon size={20} />
             <div>
               <p className="row-label">Ask before paying</p>
-              <p className="row-sub">Require a device unlock before every tap payment.</p>
+              <p className="row-sub">Require a fingerprint, face or device PIN before every tap payment.</p>
             </div>
           </div>
           <button
@@ -160,6 +162,46 @@ export function SettingsScreen({
         </div>
         <div className="panel-row">
           <div>
+            <p className="row-label">Export activity (CSV)</p>
+            <p className="row-sub">Download all payments as a spreadsheet.</p>
+          </div>
+          <button
+            className="pill-btn"
+            type="button"
+            onClick={() => {
+              const rows = [
+                ['Date', 'Merchant', 'Category', 'Method', 'Amount', 'Card', 'Note'],
+                ...state.transactions.map((t) => {
+                  const card = state.cards.find((c) => c.id === t.cardId)
+                  return [
+                    new Date(t.date).toISOString(),
+                    t.merchant,
+                    t.category,
+                    t.method,
+                    t.amount.toFixed(2),
+                    card ? `${card.nickname} ••${card.number.slice(-4)}` : 'Removed card',
+                    t.note ?? '',
+                  ]
+                }),
+              ]
+              const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')
+              const blob = new Blob([csv], { type: 'text/csv' })
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `nfc-cardholder-activity-${new Date().toISOString().slice(0, 10)}.csv`
+              document.body.appendChild(a)
+              a.click()
+              document.body.removeChild(a)
+              URL.revokeObjectURL(url)
+              toast('Activity exported')
+            }}
+          >
+            Export CSV
+          </button>
+        </div>
+        <div className="panel-row">
+          <div>
             <p className="row-label">Import wallet</p>
             <p className="row-sub">Restore from a backup file (replaces current data).</p>
           </div>
@@ -186,6 +228,33 @@ export function SettingsScreen({
               }}
             />
           </label>
+        </div>
+      </div>
+
+      <h2 className="panel-title">Budget</h2>
+      <div className="panel">
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Monthly spending cap</p>
+            <p className="row-sub">Get a warning on the Activity tab when you pass it.</p>
+          </div>
+          <input
+            className="input input-mono budget-input"
+            type="number"
+            min="0"
+            step="1"
+            placeholder="No limit"
+            value={state.monthlyBudget ?? ''}
+            onChange={(event) => {
+              const raw = event.target.value
+              if (raw === '') {
+                onSetMonthlyBudget(null)
+                return
+              }
+              const n = Number(raw)
+              if (Number.isFinite(n) && n >= 0) onSetMonthlyBudget(n)
+            }}
+          />
         </div>
       </div>
 

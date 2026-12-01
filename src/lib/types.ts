@@ -34,6 +34,7 @@ export interface Transaction {
   date: number
   kind: TransKind
   method: 'nfc' | 'online'
+  note?: string
 }
 
 export interface Pass {
@@ -44,6 +45,7 @@ export interface Pass {
   code: string
   theme: ThemeKey
   createdAt: number
+  expiry?: string
 }
 
 export interface WalletState {
@@ -55,4 +57,5 @@ export interface WalletState {
   theme: 'dark' | 'light'
   requireUnlock: boolean
   currency: string
+  monthlyBudget: number | null
 }

@@ -168,6 +168,26 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
           <button className="primary-btn" type="button" onClick={finish}>
             Done
           </button>
+          <button
+            className="secondary-btn"
+            type="button"
+            onClick={async () => {
+              const text = `Paid ${currency(receipt?.amount ?? 0, currencyCode)} at ${receipt?.merchant} · ${card.nickname || 'Card'} · NFC`
+              try {
+                if (navigator.share) {
+                  await navigator.share({ title: 'Payment receipt', text })
+                } else {
+                  await navigator.clipboard.writeText(text)
+                  // eslint-disable-next-line no-alert
+                  alert('Receipt copied')
+                }
+              } catch {
+                /* user cancelled */
+              }
+            }}
+          >
+            Share receipt
+          </button>
         </div>
       )}
     </div>

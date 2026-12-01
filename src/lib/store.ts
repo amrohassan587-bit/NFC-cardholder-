@@ -133,6 +133,7 @@ function seed(): WalletState {
     theme: 'dark',
     requireUnlock: false,
     currency: 'USD',
+    monthlyBudget: null,
   }
 }
 
@@ -149,6 +150,7 @@ function load(): WalletState {
       cards: parsed.cards ?? base.cards,
       transactions: parsed.transactions ?? base.transactions,
       passes: parsed.passes ?? base.passes,
+      monthlyBudget: parsed.monthlyBudget ?? base.monthlyBudget,
     }
   } catch {
     return base
@@ -164,10 +166,12 @@ export interface WalletApi {
   addPass: (pass: Omit<Pass, 'id' | 'createdAt'>) => void
   removePass: (id: string) => void
   addTransaction: (txn: Omit<Transaction, 'id' | 'date'>) => void
+  updateTransaction: (id: string, patch: Partial<Omit<Transaction, 'id' | 'date'>>) => void
   removeTransaction: (id: string) => void
   setOwner: (name: string) => void
   setTheme: (theme: 'dark' | 'light') => void
   setRequireUnlock: (value: boolean) => void
+  setMonthlyBudget: (value: number | null) => void
   reset: () => void
   importState: (next: WalletState) => void
 }
@@ -257,6 +261,13 @@ export function useWallet(): WalletApi {
     }))
   }, [])
 
+  const updateTransaction = useCallback((id: string, patch: Partial<Omit<Transaction, 'id' | 'date'>>) => {
+    setState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.map((txn) => (txn.id === id ? { ...txn, ...patch } : txn)),
+    }))
+  }, [])
+
   const setOwner = useCallback((name: string) => {
     setState((prev) => ({ ...prev, owner: name }))
   }, [])
@@ -267,6 +278,10 @@ export function useWallet(): WalletApi {
 
   const setRequireUnlock = useCallback((value: boolean) => {
     setState((prev) => ({ ...prev, requireUnlock: value }))
+  }, [])
+
+  const setMonthlyBudget = useCallback((value: number | null) => {
+    setState((prev) => ({ ...prev, monthlyBudget: value }))
   }, [])
 
   const reset = useCallback(() => {
@@ -287,9 +302,11 @@ export function useWallet(): WalletApi {
     removePass,
     addTransaction,
     removeTransaction,
+    updateTransaction,
     setOwner,
     setTheme,
     setRequireUnlock,
+    setMonthlyBudget,
     reset,
     importState,
   }

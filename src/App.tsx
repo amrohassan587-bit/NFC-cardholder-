@@ -104,6 +104,8 @@ function WalletApp() {
           cards={state.cards}
           currencyCode={state.currency}
           onRemoveTransaction={wallet.removeTransaction}
+          onUpdateTransaction={wallet.updateTransaction}
+          monthlyBudget={state.monthlyBudget}
         />
       )}
 
@@ -113,6 +115,7 @@ function WalletApp() {
           onChangeName={wallet.setOwner}
           onTheme={wallet.setTheme}
           onRequireUnlock={wallet.setRequireUnlock}
+          onSetMonthlyBudget={wallet.setMonthlyBudget}
           onReset={() => {
             wallet.reset()
             setIndex(0)

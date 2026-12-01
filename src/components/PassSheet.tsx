@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { themeOf } from '../lib/cards'
+import { expiryExpired, expirySoon, themeOf } from '../lib/cards'
 import { useBackButton } from '../lib/native'
 import type { Pass } from '../lib/types'
 import { Barcode } from './Barcode'
@@ -93,6 +93,16 @@ export function PassSheet({ pass, onClose, onRemove }: Props) {
             <span className="barcode-code">{pass.code}</span>
             <span className="barcode-hint">Show this at the counter</span>
           </div>
+
+          {pass.expiry && (
+            <p className={`pass-expiry${expiryExpired(pass.expiry) ? ' expired' : expirySoon(pass.expiry) ? ' soon' : ''}`}>
+              {expiryExpired(pass.expiry)
+                ? `Expired ${pass.expiry}`
+                : expirySoon(pass.expiry)
+                  ? `Expires soon · ${pass.expiry}`
+                  : `Valid until ${pass.expiry}`}
+            </p>
+          )}
 
           <div className="pass-sheet-actions">
             <button className="secondary-btn" type="button" onClick={copy}>

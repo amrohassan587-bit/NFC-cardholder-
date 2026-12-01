@@ -1,6 +1,7 @@
 package com.nfccardholder.app;
 
 import android.content.Context;
+import android.os.Build;
 import android.util.Log;
 
 import androidx.biometric.BiometricManager;
@@ -20,11 +21,16 @@ import java.util.concurrent.Executor;
 public class BiometricPlugin extends Plugin {
     private static final String TAG = "BiometricPlugin";
 
-    // Accept strong (fingerprint) and weak (face) biometrics, plus device credential.
-    private static final int AUTHENTICATORS =
-            BiometricManager.Authenticators.BIOMETRIC_STRONG
-                    | BiometricManager.Authenticators.BIOMETRIC_WEAK
-                    | BiometricManager.Authenticators.DEVICE_CREDENTIAL;
+    // BIOMETRIC_WEAK is a superset of BIOMETRIC_STRONG (fingerprint qualifies), so a
+    // single BIOMETRIC_WEAK value accepts both fingerprint and face. Device credential
+    // (PIN/pattern/password) as an authenticator is only supported on Android 11+ (R),
+    // so on older releases we fall back to biometrics only and provide a Cancel button.
+    private static final boolean IS_R_OR_ABOVE =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
+    private static final int AUTHENTICATORS = IS_R_OR_ABOVE
+            ? BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    | BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            : BiometricManager.Authenticators.BIOMETRIC_WEAK;
 
     @PluginMethod
     public void isAvailable(PluginCall call) {
@@ -85,11 +91,16 @@ public class BiometricPlugin extends Plugin {
                         }
                     });
 
-            BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
+            BiometricPrompt.PromptInfo.Builder infoBuilder = new BiometricPrompt.PromptInfo.Builder()
                     .setTitle(reason)
-                    .setSubtitle("Use your fingerprint, face, or device PIN")
-                    .setAllowedAuthenticators(AUTHENTICATORS)
-                    .build();
+                    .setSubtitle(IS_R_OR_ABOVE
+                            ? "Use your fingerprint, face, or device PIN"
+                            : "Use your fingerprint or face")
+                    .setAllowedAuthenticators(AUTHENTICATORS);
+            if (!IS_R_OR_ABOVE) {
+                infoBuilder.setNegativeButtonText("Cancel");
+            }
+            BiometricPrompt.PromptInfo info = infoBuilder.build();
 
             prompt.authenticate(info);
         });

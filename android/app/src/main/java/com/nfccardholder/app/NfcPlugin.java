@@ -85,8 +85,14 @@ public class NfcPlugin extends Plugin {
             Intent intent = new Intent(activity, activity.getClass()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
             PendingIntent pi = PendingIntent.getActivity(activity, 0, intent,
                     PendingIntent.FLAG_MUTABLE);
+            IntentFilter ndefFilter = new IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED);
+            try {
+                ndefFilter.addDataType("*/*");
+            } catch (IntentFilter.MalformedMimeTypeException e) {
+                Log.w(TAG, "handleOnResume: could not add */* mime type to NDEF filter", e);
+            }
             IntentFilter[] filters = new IntentFilter[] {
-                    new IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED),
+                    ndefFilter,
                     new IntentFilter(NfcAdapter.ACTION_TECH_DISCOVERED),
                     new IntentFilter(NfcAdapter.ACTION_TAG_DISCOVERED)
             };

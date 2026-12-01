@@ -48,6 +48,13 @@ public class BiometricPlugin extends Plugin {
     public void authenticate(PluginCall call) {
         final String reason = call.getString("reason", "Confirm your identity");
         final FragmentActivity activity = (FragmentActivity) getActivity();
+        if (activity == null) {
+            Log.e(TAG, "authenticate: activity is null");
+            JSObject ret = new JSObject();
+            ret.put("success", false);
+            call.resolve(ret);
+            return;
+        }
         final Executor executor = ContextCompat.getMainExecutor(activity);
 
         Log.d(TAG, "authenticate requested: " + reason);

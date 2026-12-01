@@ -1926,6 +1926,51 @@ button {
   }
 }
 
+@media (max-height: 720px) {
+  .pay-overlay {
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .pay-body {
+    padding: 8px 0;
+    gap: 4px;
+  }
+
+  .pay-rings {
+    width: 148px;
+    height: 148px;
+  }
+
+  .ring-core {
+    width: 76px;
+    height: 76px;
+  }
+
+  .pay-title {
+    font-size: 21px;
+  }
+
+  .pay-card-slot {
+    max-width: 260px;
+    margin: 12px 0 8px;
+  }
+
+  .receipt-check {
+    width: 70px;
+    height: 70px;
+    margin-bottom: 10px;
+  }
+
+  .receipt-amount {
+    font-size: 34px;
+  }
+
+  .receipt-meta {
+    margin: 14px 0 18px;
+  }
+}
+
 @media (max-width: 380px) {
   .screen {
     padding-left: 16px;

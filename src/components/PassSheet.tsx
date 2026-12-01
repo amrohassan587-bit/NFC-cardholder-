@@ -11,7 +11,6 @@ interface Props {
   currencyCode: string
   onClose: () => void
   onRemove: () => void
-  onUpdate?: (id: string, patch: Partial<Omit<Pass, 'id' | 'createdAt'>>) => void
 }
 
 const kindLabel: Record<Pass['kind'], string> = {

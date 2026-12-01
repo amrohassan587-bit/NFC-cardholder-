@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from './lib/store'
 import { useBackButton } from './lib/native'
-import { currency } from './lib/cards'
+import { currency, expirySoon } from './lib/cards'
 import { requestUnlock } from './lib/biometric'
 import { notify } from './lib/notifications'
 import type { Pass, WalletCard } from './lib/types'
@@ -50,11 +50,16 @@ function WalletApp() {
     window.scrollTo(0, 0)
   }, [tab])
 
+  const lastActiveRef = useRef(state.lastActive)
+  lastActiveRef.current = state.lastActive
+  const walletRef = useRef(wallet)
+  walletRef.current = wallet
+
   // Auto-lock: if idle too long, require unlock.
   useEffect(() => {
     if (!state.autoLockMinutes || state.autoLockMinutes <= 0) return
     const check = () => {
-      if (Date.now() - state.lastActive > state.autoLockMinutes * 60000) {
+      if (Date.now() - lastActiveRef.current > state.autoLockMinutes * 60000) {
         setLocked(true)
       }
     }
@@ -62,27 +67,27 @@ function WalletApp() {
     const onVis = () => { if (document.visibilityState === 'visible') check() }
     document.addEventListener('visibilitychange', onVis)
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis) }
-  }, [state.autoLockMinutes, state.lastActive])
+  }, [state.autoLockMinutes])
 
   // Touch active on any user interaction.
   useEffect(() => {
-    const touch = () => wallet.touchActive()
+    const touch = () => walletRef.current.touchActive()
     window.addEventListener('pointerdown', touch, { passive: true })
     window.addEventListener('keydown', touch)
     return () => { window.removeEventListener('pointerdown', touch); window.removeEventListener('keydown', touch) }
-  }, [wallet])
+  }, [])
 
   // Expiry alerts once per session-ish (guarded by dismissedAlerts).
   useEffect(() => {
     state.cards.forEach((c) => {
-      if (c.expiry && expirySoonCard(c.expiry) && !state.dismissedAlerts.includes(`card-expiry-${c.id}`)) {
+      if (c.expiry && expirySoon(c.expiry) && !state.dismissedAlerts.includes(`card-expiry-${c.id}`)) {
         wallet.addNotification({ title: 'Card expiring soon', body: `${c.nickname || 'Card'} expires ${c.expiry}.`, level: 'warning' })
         notify('Card expiring soon', `${c.nickname || 'Card'} expires ${c.expiry}.`)
         wallet.dismissAlert(`card-expiry-${c.id}`)
       }
     })
     state.passes.forEach((p) => {
-      if (p.expiry && expirySoonPass(p.expiry) && !state.dismissedAlerts.includes(`pass-expiry-${p.id}`)) {
+      if (p.expiry && expirySoon(p.expiry, 30) && !state.dismissedAlerts.includes(`pass-expiry-${p.id}`)) {
         wallet.addNotification({ title: 'Pass expiring soon', body: `${p.title} expires ${p.expiry}.`, level: 'warning' })
         notify('Pass expiring soon', `${p.title} expires ${p.expiry}.`)
         wallet.dismissAlert(`pass-expiry-${p.id}`)
@@ -209,6 +214,16 @@ function WalletApp() {
             wallet.reset()
             setIndex(0)
           }}
+          onWipe={() => {
+            wallet.wipe()
+            setIndex(0)
+            setCardOpenId(null)
+            setPassOpenId(null)
+            setAddCardOpen(false)
+            setTapCardId(null)
+            setTab('wallet')
+            toast('All data deleted — you can start over')
+          }}
           onAddCard={() => setAddCardOpen(true)}
           onImportWallet={(next) => {
             wallet.importState(next)
@@ -292,7 +307,6 @@ function WalletApp() {
             wallet.removePass(openPass.id)
             toast('Pass removed')
           }}
-          onUpdate={wallet.updatePass}
         />
       )}
 
@@ -317,10 +331,11 @@ function WalletApp() {
             if (state.monthlyBudget && amount > 0) {
               const start = new Date(); start.setDate(1); start.setHours(0,0,0,0)
               const monthTotal = state.transactions.filter(t => t.date >= start.getTime() && t.kind === 'purchase').reduce((s,t)=>s+t.amount,0) + amount
-              if (monthTotal > state.monthlyBudget && !state.dismissedAlerts.includes('budget-exceeded')) {
+              const budgetKey = `budget-exceeded-${start.getFullYear()}-${start.getMonth() + 1}`
+              if (monthTotal > state.monthlyBudget && !state.dismissedAlerts.includes(budgetKey)) {
                 wallet.addNotification({ title: 'Budget exceeded', body: `You've passed your monthly budget of ${currency(state.monthlyBudget, state.currency)}.`, level: 'danger' })
                 notify('Budget exceeded', `Monthly spend is now ${currency(monthTotal, state.currency)}.`)
-                wallet.dismissAlert('budget-exceeded')
+                wallet.dismissAlert(budgetKey)
               }
             }
             if (amount >= 100) {
@@ -334,21 +349,6 @@ function WalletApp() {
   )
 }
 
-function expirySoonCard(value: string): boolean {
-  const match = /^(\d{2})\/(\d{2})$/.exec(value)
-  if (!match) return false
-  const month = Number(match[1]); const year = 2000 + Number(match[2])
-  const end = new Date(year, month, 0)
-  const diff = (end.getTime() - Date.now()) / 86400000
-  return diff >= 0 && diff <= 60
-}
-function expirySoonPass(value: string): boolean {
-  // pass expiry is ISO date
-  const d = new Date(value)
-  if (isNaN(d.getTime())) return false
-  const diff = (d.getTime() - Date.now()) / 86400000
-  return diff >= 0 && diff <= 30
-}
 
 export default function App() {
   return (

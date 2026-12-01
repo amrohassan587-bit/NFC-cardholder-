@@ -15,6 +15,7 @@ interface CarouselProps {
 export function CardCarousel({ cards, index, onChange, onOpen, defaultCardId }: CarouselProps) {
   const [drag, setDrag] = useState(0)
   const startX = useRef<number | null>(null)
+  const draggedRef = useRef(0)
   const active = cards[Math.min(index, cards.length - 1)]
 
   const clamp = (value: number) => Math.max(0, Math.min(cards.length - 1, value))
@@ -31,10 +32,14 @@ export function CardCarousel({ cards, index, onChange, onOpen, defaultCardId }: 
 
   const endDrag = () => {
     if (startX.current === null) return
+    draggedRef.current = drag
     if (drag < -55) onChange(clamp(index + 1))
     if (drag > 55) onChange(clamp(index - 1))
     setDrag(0)
     startX.current = null
+    window.setTimeout(() => {
+      draggedRef.current = 0
+    }, 0)
   }
 
   const glow = active ? themeOf(active.theme).glow : '#3b82f6'
@@ -60,16 +65,18 @@ export function CardCarousel({ cards, index, onChange, onOpen, defaultCardId }: 
             <div
               key={card.id}
               className={`carousel-card${isActive ? ' is-active' : ''}`}
+              data-offset={offset}
               style={{
                 transform: isActive
                   ? `translateX(${drag}px) translateY(${-Math.min(Math.abs(drag) / 24, 8)}px) rotate(${drag / 45}deg)`
                   : `translateX(${offset * 16}px) translateY(${Math.abs(offset) * 14}px) scale(${1 - Math.abs(offset) * 0.06})`,
                 zIndex: 20 - Math.abs(offset),
                 opacity: 1 - Math.abs(offset) * 0.25,
+                filter: isActive ? 'none' : 'blur(0.8px) saturate(0.92)',
                 transition: drag !== 0 && isActive ? 'none' : undefined,
               }}
               onClick={() => {
-                if (Math.abs(drag) > 6) return
+                if (Math.abs(draggedRef.current) > 6) return
                 if (isActive) onOpen(card)
                 else onChange(cardIndex)
               }}

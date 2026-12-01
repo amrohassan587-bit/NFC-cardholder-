@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Pass, PassKind, ThemeKey } from '../lib/types'
 import { Sheet } from './Sheet'
 import { ThemePicker } from './CardFace'
+import { formatExpiryInput } from '../lib/cards'
 
 const KINDS: { key: PassKind; label: string }[] = [
   { key: 'loyalty', label: 'Loyalty' },
@@ -126,7 +127,7 @@ export function AddPassSheet({ onClose, onSave }: AddPassSheetProps) {
             className="input input-mono"
             placeholder="MM/YY"
             value={expiry}
-            onChange={(event) => setExpiry(event.target.value)}
+            onChange={(event) => setExpiry(formatExpiryInput(event.target.value))}
             maxLength={5}
           />
         </div>

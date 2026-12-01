@@ -32,8 +32,6 @@ export function TransactionDetailSheet({ transaction, card, currencyCode, onClos
   const [amount, setAmount] = useState(String(transaction.amount))
   const [category, setCategory] = useState<Transaction['category']>(transaction.category)
   const [note, setNote] = useState(transaction.note ?? '')
-  // eslint-disable-next-line no-unused-vars
-  void confirming
 
   return (
     <Sheet title="Payment details" onClose={onClose}>

@@ -1,15 +1,12 @@
 package com.nfccardholder.app;
 
 import android.app.Activity;
-import android.app.PendingIntent;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.nfc.NdefMessage;
 import android.nfc.NdefRecord;
 import android.nfc.NfcAdapter;
 import android.nfc.Tag;
 import android.os.Bundle;
-import android.util.Base64;
 import android.util.Log;
 
 import com.getcapacitor.JSObject;
@@ -24,16 +21,66 @@ import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
+/**
+ * Native NFC bridge.
+ *
+ * Listening uses {@link NfcAdapter#enableReaderMode}. Reader mode is the API
+ * Android recommends for apps that read tags while in the foreground: it
+ * delivers every tag (NDEF or not) straight to the app without the activity /
+ * intent-filter dance used by foreground dispatch, so the JS layer simply calls
+ * {@code startScan()} when the pay sheet opens and {@code cancelScan()} when it
+ * closes.
+ */
 @CapacitorPlugin(name = "NFC")
 public class NfcPlugin extends Plugin {
     private static final String TAG = "NfcPlugin";
     private NfcAdapter nfcAdapter;
     private boolean supported;
+    private boolean readerActive;
+
+    private final NfcAdapter.ReaderCallback readerCallback = new NfcAdapter.ReaderCallback() {
+        @Override
+        public void onTagDiscovered(Tag tag) {
+            Log.d(TAG, "onTagDiscovered: " + (tag == null ? "null" : "tag present"));
+            if (tag == null) return;
+            final NdefMessage[] payload = readNdef(tag);
+            Activity activity = getActivity();
+            if (activity != null) {
+                activity.runOnUiThread(() -> emitTag(tag, payload));
+            } else {
+                emitTag(tag, payload);
+            }
+        }
+    };
+
+    /**
+     * Reader mode does not attach NDEF content to the callback, so read it from
+     * the tag directly. Runs on the reader thread; any failure just means the
+     * tag had no readable NDEF message, which is still a valid tap.
+     */
+    private NdefMessage[] readNdef(Tag tag) {
+        android.nfc.tech.Ndef ndef = android.nfc.tech.Ndef.get(tag);
+        if (ndef == null) return null;
+        try {
+            ndef.connect();
+            NdefMessage message = ndef.getNdefMessage();
+            return message == null ? null : new NdefMessage[] { message };
+        } catch (Exception e) {
+            Log.d(TAG, "readNdef: tag has no readable NDEF message");
+            return null;
+        } finally {
+            try {
+                ndef.close();
+            } catch (Exception ignored) {
+                /* best effort */
+            }
+        }
+    }
 
     @Override
     public void load() {
         Activity activity = getActivity();
-        nfcAdapter = NfcAdapter.getDefaultAdapter(activity);
+        nfcAdapter = activity == null ? null : NfcAdapter.getDefaultAdapter(activity);
         supported = (nfcAdapter != null);
         Log.d(TAG, "load: adapter=" + (nfcAdapter == null ? "null" : nfcAdapter) + " supported=" + supported);
     }
@@ -50,7 +97,7 @@ public class NfcPlugin extends Plugin {
     public void getStatus(PluginCall call) {
         JSObject ret = new JSObject();
         String status;
-        if (!supported) {
+        if (!supported || nfcAdapter == null) {
             status = "NOT_SUPPORTED";
         } else if (nfcAdapter.isEnabled()) {
             status = "ENABLED";
@@ -58,115 +105,122 @@ public class NfcPlugin extends Plugin {
             status = "DISABLED";
         }
         ret.put("status", status);
-        Log.d(TAG, "getStatus -> " + status);
+        ret.put("reading", readerActive);
+        Log.d(TAG, "getStatus -> " + status + " reading=" + readerActive);
         call.resolve(ret);
     }
 
     @PluginMethod
     public void startScan(PluginCall call) {
-        // Android listens passively via foreground dispatch.
-        call.resolve();
+        Activity activity = getActivity();
+        if (!supported || nfcAdapter == null || activity == null) {
+            Log.d(TAG, "startScan: NFC not supported");
+            call.reject("NFC_UNSUPPORTED");
+            return;
+        }
+        if (!nfcAdapter.isEnabled()) {
+            Log.d(TAG, "startScan: NFC is disabled in system settings");
+            call.reject("NFC_DISABLED");
+            return;
+        }
+        if (readerActive) {
+            call.resolve();
+            return;
+        }
+        try {
+            Bundle options = new Bundle();
+            options.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 250);
+            int flags = NfcAdapter.FLAG_READER_NFC_A
+                    | NfcAdapter.FLAG_READER_NFC_B
+                    | NfcAdapter.FLAG_READER_NFC_F
+                    | NfcAdapter.FLAG_READER_NFC_V
+                    | NfcAdapter.FLAG_READER_NFC_BARCODE;
+            nfcAdapter.enableReaderMode(activity, readerCallback, flags, options);
+            readerActive = true;
+            Log.d(TAG, "startScan: reader mode ENABLED");
+            call.resolve();
+        } catch (Exception e) {
+            readerActive = false;
+            Log.e(TAG, "startScan: enableReaderMode failed", e);
+            call.reject("NFC_ERROR: " + e.getMessage());
+        }
     }
 
     @PluginMethod
     public void cancelScan(PluginCall call) {
+        stopReading();
         call.resolve();
     }
 
-    @Override
-    protected void handleOnResume() {
-        super.handleOnResume();
-        if (!supported || nfcAdapter == null) {
-            Log.d(TAG, "handleOnResume: not supported or no adapter");
-            return;
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        try {
+            Intent intent = new Intent(android.provider.Settings.ACTION_NFC_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) {
+            Log.e(TAG, "openSettings: could not open NFC settings", e);
+            call.reject("NFC_SETTINGS_FAILED");
         }
+    }
+
+    private void stopReading() {
+        if (!readerActive || nfcAdapter == null) return;
         Activity activity = getActivity();
         try {
-            Intent intent = new Intent(activity, activity.getClass()).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent pi = PendingIntent.getActivity(activity, 0, intent,
-                    PendingIntent.FLAG_MUTABLE);
-            IntentFilter ndefFilter = new IntentFilter(NfcAdapter.ACTION_NDEF_DISCOVERED);
-            try {
-                ndefFilter.addDataType("*/*");
-            } catch (IntentFilter.MalformedMimeTypeException e) {
-                Log.w(TAG, "handleOnResume: could not add */* mime type to NDEF filter", e);
-            }
-            IntentFilter[] filters = new IntentFilter[] {
-                    ndefFilter,
-                    new IntentFilter(NfcAdapter.ACTION_TECH_DISCOVERED),
-                    new IntentFilter(NfcAdapter.ACTION_TAG_DISCOVERED)
-            };
-            nfcAdapter.enableForegroundDispatch(activity, pi, filters, null);
-            Log.d(TAG, "handleOnResume: foreground dispatch ENABLED");
+            if (activity != null) nfcAdapter.disableReaderMode(activity);
+            Log.d(TAG, "stopReading: reader mode DISABLED");
         } catch (Exception e) {
-            Log.e(TAG, "handleOnResume: enableForegroundDispatch failed", e);
+            Log.w(TAG, "stopReading: disableReaderMode failed", e);
         }
+        readerActive = false;
     }
 
     @Override
     protected void handleOnPause() {
         super.handleOnPause();
-        if (!supported || nfcAdapter == null) return;
-        try {
-            nfcAdapter.disableForegroundDispatch(getActivity());
-            Log.d(TAG, "handleOnPause: foreground dispatch DISABLED");
-        } catch (Exception e) {
-            Log.e(TAG, "handleOnPause: disableForegroundDispatch failed", e);
-        }
+        stopReading();
     }
 
     @Override
+    protected void handleOnDestroy() {
+        stopReading();
+        super.handleOnDestroy();
+    }
+
+    /** Cold start from an NFC intent (tag presented while the app was closed). */
+    @Override
     public void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
-        if (!supported || intent == null) {
-            Log.d(TAG, "handleOnNewIntent: not supported or null intent");
-            return;
-        }
+        if (intent == null) return;
         String action = intent.getAction();
-        Log.d(TAG, "handleOnNewIntent: action=" + action);
         if (!NfcAdapter.ACTION_NDEF_DISCOVERED.equals(action)
                 && !NfcAdapter.ACTION_TECH_DISCOVERED.equals(action)
                 && !NfcAdapter.ACTION_TAG_DISCOVERED.equals(action)) {
-            Log.d(TAG, "handleOnNewIntent: action not an NFC dispatch, ignoring");
             return;
         }
-
-        JSObject data = new JSObject();
-        JSONArray messages = new JSONArray();
+        Tag tag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
+        NdefMessage[] messages = null;
         try {
-            android.os.Parcelable[] rawMsgs = intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES);
-            if (rawMsgs != null) {
-                for (android.os.Parcelable p : rawMsgs) {
-                    NdefMessage ndef = (NdefMessage) p;
-                    JSONObject msg = new JSONObject();
-                    JSONArray records = new JSONArray();
-                    for (NdefRecord r : ndef.getRecords()) {
-                        JSONObject rec = new JSONObject();
-                        try {
-                            rec.put("type", new String(r.getType(), StandardCharsets.UTF_8));
-                        } catch (Exception ignored) {
-                        }
-                        try {
-                            rec.put("payload", new String(r.getPayload(), StandardCharsets.UTF_8));
-                        } catch (Exception ignored) {
-                        }
-                        records.put(rec);
-                    }
-                    msg.put("records", records);
-                    messages.put(msg);
+            android.os.Parcelable[] raw = intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES);
+            if (raw != null) {
+                messages = new NdefMessage[raw.length];
+                for (int i = 0; i < raw.length; i += 1) {
+                    messages[i] = (NdefMessage) raw[i];
                 }
             }
-            if (messages.length() == 0) {
-                JSONObject msg = new JSONObject();
-                msg.put("records", new JSONArray());
-                messages.put(msg);
-            }
-            data.put("messages", messages);
         } catch (Exception ignored) {
+            /* ignore malformed payloads */
         }
+        Log.d(TAG, "handleOnNewIntent: action=" + action);
+        emitTag(tag, messages);
+    }
 
+    /** Sends a discovered tag to the JS listeners as an `nfcTag` event. */
+    private void emitTag(Tag tag, NdefMessage[] messages) {
+        JSObject data = new JSObject();
         JSObject tagInfo = new JSObject();
-        Tag tag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
         if (tag != null) {
             byte[] id = tag.getId();
             if (id != null) {
@@ -177,12 +231,44 @@ public class NfcPlugin extends Plugin {
             try {
                 tagInfo.put("techTypes", new JSONArray(Arrays.asList(tag.getTechList())));
             } catch (Exception ignored) {
+                /* tech list is optional */
             }
         }
+        tagInfo.put("ndefAvailable", messages != null && messages.length > 0);
         data.put("tagInfo", tagInfo);
 
-        Log.d(TAG, "handleOnNewIntent: emitting nfcTag event, tag uid=" + tagInfo.optString("uid", "<none>"));
+        JSONArray outMessages = new JSONArray();
+        try {
+            if (messages != null) {
+                for (NdefMessage ndef : messages) {
+                    if (ndef == null) continue;
+                    JSONObject msg = new JSONObject();
+                    JSONArray records = new JSONArray();
+                    for (NdefRecord r : ndef.getRecords()) {
+                        JSONObject rec = new JSONObject();
+                        try {
+                            rec.put("type", new String(r.getType(), StandardCharsets.UTF_8));
+                        } catch (Exception ignored) {
+                            /* ignore undecodable type */
+                        }
+                        try {
+                            rec.put("payload", new String(r.getPayload(), StandardCharsets.UTF_8));
+                        } catch (Exception ignored) {
+                            /* ignore undecodable payload */
+                        }
+                        records.put(rec);
+                    }
+                    msg.put("records", records);
+                    outMessages.put(msg);
+                }
+            }
+        } catch (Exception ignored) {
+            /* ignore malformed payloads */
+        }
+        data.put("messages", outMessages);
+
+        Log.d(TAG, "emitTag: uid=" + tagInfo.optString("uid", "<none>")
+                + " ndef=" + tagInfo.optBoolean("ndefAvailable", false));
         notifyListeners("nfcTag", data);
-        Log.d(TAG, "handleOnNewIntent: notifyListeners returned");
     }
 }

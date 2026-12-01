@@ -146,6 +146,28 @@ function seed(): WalletState {
   }
 }
 
+/** A wallet with no user data in it — what "delete all data" leaves behind. */
+function emptyWallet(): WalletState {
+  return {
+    owner: '',
+    cards: [],
+    defaultCardId: null,
+    transactions: [],
+    passes: [],
+    theme: 'dark',
+    requireUnlock: false,
+    currency: 'USD',
+    monthlyBudget: null,
+    categoryBudgets: [],
+    privacyMode: false,
+    autoLockMinutes: 0,
+    travelMode: false,
+    lastActive: Date.now(),
+    dismissedAlerts: [],
+    notifications: [],
+  }
+}
+
 function load(): WalletState {
   const base = seed()
   if (typeof window === 'undefined') return base
@@ -157,6 +179,7 @@ function load(): WalletState {
       ...base,
       ...parsed,
       cards: parsed.cards ?? base.cards,
+      defaultCardId: parsed.defaultCardId !== undefined ? parsed.defaultCardId : base.defaultCardId,
       transactions: parsed.transactions ?? base.transactions,
       passes: parsed.passes ?? base.passes,
       monthlyBudget: parsed.monthlyBudget ?? base.monthlyBudget,
@@ -199,6 +222,7 @@ export interface WalletApi {
   touchActive: () => void
   dismissAlert: (id: string) => void
   reset: () => void
+  wipe: () => void
   importState: (next: WalletState) => void
   updatePass: (id: string, patch: Partial<Omit<Pass, 'id' | 'createdAt'>>) => void
 }
@@ -343,13 +367,19 @@ export function useWallet(): WalletApi {
   }, [])
 
   const addNotification = useCallback((n: { title: string; body: string; level?: 'info' | 'warning' | 'danger' }) => {
-    setState((prev) => ({
-      ...prev,
-      notifications: [
-        { id: uid(), title: n.title, body: n.body, level: n.level ?? 'info', createdAt: Date.now(), read: false },
-        ...prev.notifications,
-      ].slice(0, 50),
-    }))
+    setState((prev) => {
+      const recent = prev.notifications[0]
+      if (recent && recent.title === n.title && recent.body === n.body && Date.now() - recent.createdAt < 5000) {
+        return prev
+      }
+      return {
+        ...prev,
+        notifications: [
+          { id: uid(), title: n.title, body: n.body, level: n.level ?? 'info', createdAt: Date.now(), read: false },
+          ...prev.notifications,
+        ].slice(0, 50),
+      }
+    })
   }, [])
 
   const markNotificationRead = useCallback((id: string) => {
@@ -380,8 +410,20 @@ export function useWallet(): WalletApi {
     setState(seed())
   }, [])
 
+  // Delete every trace of the user's data and leave a blank wallet behind.
+  // Dropping the stored copy first means an interrupted session cannot restore it.
+  const wipe = useCallback(() => {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY)
+    } catch {
+      /* storage can be unavailable in private mode */
+    }
+    setState((prev) => ({ ...emptyWallet(), theme: prev.theme, currency: prev.currency }))
+  }, [])
+
   const importState = useCallback((next: WalletState) => {
-    setState({ ...seed(), ...next })
+    const base = seed()
+    setState({ ...base, ...next, defaultCardId: next.defaultCardId !== undefined ? next.defaultCardId : base.defaultCardId })
   }, [])
 
   return {
@@ -411,6 +453,7 @@ export function useWallet(): WalletApi {
     touchActive,
     dismissAlert,
     reset,
+    wipe,
     importState,
   }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { currency } from '../lib/cards'
 import { useBackButton } from '../lib/native'
-import { listenForNfcTap } from '../lib/nfc'
+import { listenForNfcTap, openNfcSettings, type NfcState } from '../lib/nfc'
 import { requestUnlock } from '../lib/biometric'
 import type { Category, WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
@@ -38,7 +38,8 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
   const unlockedRef = useRef(unlocked)
   unlockedRef.current = unlocked
   const [stage, setStage] = useState<'ready' | 'listening' | 'paid'>('ready')
-  const [nfcState, setNfcState] = useState<'checking' | 'live' | 'unavailable'>('checking')
+  const [nfcState, setNfcState] = useState<'checking' | NfcState>('checking')
+  const [scanAttempt, setScanAttempt] = useState(0)
   const [receipt, setReceipt] = useState<{ merchant: string; amount: number; category: Category } | null>(null)
   const stopRef = useRef<(() => void) | null>(null)
   const paidRef = useRef(false)
@@ -81,23 +82,30 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
   useEffect(() => {
     let cancelled = false
     setStage('listening')
-    listenForNfcTap(() => completePayment()).then((stop) => {
+    setNfcState('checking')
+    listenForNfcTap(() => completePayment()).then((session) => {
       if (cancelled) {
-        stop?.()
+        session.stop()
         return
       }
-      if (stop) {
-        stopRef.current = stop
-        setNfcState('live')
-      } else {
-        setNfcState('unavailable')
-      }
+      stopRef.current = session.stop
+      setNfcState(session.state)
     })
     return () => {
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [scanAttempt])
+
+  // Coming back from the phone's NFC settings should reconnect on its own.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      if (nfcState === 'disabled' || nfcState === 'unsupported') setScanAttempt((n) => n + 1)
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [nfcState])
 
   const finish = () => {
     if (receipt) {
@@ -136,11 +144,28 @@ export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }:
           <h2 className="pay-title">Hold near the reader</h2>
           <p className="pay-sub">
             {nfcState === 'live'
-              ? 'NFC is listening — tap your phone on the terminal'
+              ? 'NFC is listening — hold your phone against the terminal'
               : nfcState === 'checking'
                 ? 'Checking for NFC…'
-                : 'NFC is not available here — use the button to simulate a tap'}
+                : nfcState === 'disabled'
+                  ? 'NFC is turned off. Turn it on in your phone settings — this screen reconnects automatically.'
+                  : 'NFC is not available on this device — use the button to simulate a tap'}
           </p>
+
+          {nfcState === 'disabled' && (
+            <div className="nfc-hint">
+              <button
+                className="secondary-btn"
+                type="button"
+                onClick={async () => {
+                  const opened = await openNfcSettings()
+                  if (opened) setNfcState('checking')
+                }}
+              >
+                Open NFC settings
+              </button>
+            </div>
+          )}
 
           <div className="pay-card-slot">
             <CardFace card={card} compact />

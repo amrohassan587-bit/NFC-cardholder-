@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { initials } from '../lib/ui'
-import { nfcAvailable } from '../lib/nfc'
+import { getNfcState, openNfcSettings, type NfcState } from '../lib/nfc'
 import { CURRENCIES } from '../lib/currencies'
 import { requestNotificationPermission } from '../lib/notifications'
 import type { WalletState } from '../lib/types'
@@ -20,6 +20,7 @@ interface Props {
   onSetTravelMode: (value: boolean) => void
   onSetCurrency: (value: string) => void
   onReset: () => void
+  onWipe: () => void
   onAddCard: () => void
   onImportWallet: (state: WalletState) => void
   onClearNotifications: () => void
@@ -38,21 +39,31 @@ export function SettingsScreen({
   onSetTravelMode,
   onSetCurrency,
   onReset,
+  onWipe,
   onAddCard,
   onImportWallet,
   onClearNotifications,
   onMarkNotificationRead,
 }: Props) {
   const [confirmReset, setConfirmReset] = useState(false)
+  const [confirmWipe, setConfirmWipe] = useState(false)
   const toast = useToast()
-  const [supported, setSupported] = useState(false)
+  const [nfcState, setNfcState] = useState<NfcState | 'checking'>('checking')
   useEffect(() => {
     let cancelled = false
-    nfcAvailable().then((value) => {
-      if (!cancelled) setSupported(value)
-    })
+    const check = () => {
+      getNfcState().then((value) => {
+        if (!cancelled) setNfcState(value)
+      })
+    }
+    check()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') check()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [])
 
@@ -199,13 +210,31 @@ export function SettingsScreen({
             <div>
               <p className="row-label">NFC payments</p>
               <p className="row-sub">
-                {supported
-                  ? 'NFC is available — hold your phone to a terminal.'
-                  : 'NFC is not available on this device. Tap simulation is on.'}
+                {nfcState === 'live'
+                  ? 'NFC is on — hold your phone against a terminal to pay.'
+                  : nfcState === 'disabled'
+                    ? 'NFC is switched off in your phone settings.'
+                    : nfcState === 'checking'
+                      ? 'Checking this device for NFC…'
+                      : 'This device has no NFC. Tap simulation is on.'}
               </p>
             </div>
           </div>
-          <span className={`status-dot${supported ? ' ok' : ''}`} />
+          {nfcState === 'disabled' ? (
+            <button
+              className="pill-btn"
+              type="button"
+              onClick={async () => {
+                const opened = await openNfcSettings()
+                toast(opened ? 'Turn NFC on, then come back' : 'Open your phone settings to turn on NFC')
+                if (opened) setNfcState('checking')
+              }}
+            >
+              Turn on
+            </button>
+          ) : (
+            <span className={`status-dot${nfcState === 'live' ? ' ok' : ''}`} />
+          )}
         </div>
       </div>
 
@@ -376,10 +405,41 @@ export function SettingsScreen({
           </div>
           <span className="chevron">›</span>
         </button>
+        <div className={`panel-row danger-row${confirmWipe ? ' is-confirming' : ''}`}>
+          <div>
+            <p className="row-label danger-text">Delete all data</p>
+            <p className="row-sub">
+              {confirmWipe
+                ? 'Every card, pass and payment on this device will be erased. This cannot be undone.'
+                : 'Erase your cards, passes and payments, and start from scratch.'}
+            </p>
+          </div>
+          {confirmWipe ? (
+            <div className="reset-confirm">
+              <button className="secondary-btn secondary-sm" type="button" onClick={() => setConfirmWipe(false)}>
+                Cancel
+              </button>
+              <button
+                className="danger-btn danger-sm"
+                type="button"
+                onClick={() => {
+                  setConfirmWipe(false)
+                  onWipe()
+                }}
+              >
+                Delete
+              </button>
+            </div>
+          ) : (
+            <button className="danger-btn danger-sm" type="button" onClick={() => setConfirmWipe(true)}>
+              Delete
+            </button>
+          )}
+        </div>
         <div className="panel-row">
           <div>
-            <p className="row-label">Data</p>
-            <p className="row-sub">Cards, passes and payments live in this browser.</p>
+            <p className="row-label">Reset to demo data</p>
+            <p className="row-sub">Swap everything for the sample cards and purchases.</p>
           </div>
           {confirmReset ? (
             <div className="reset-confirm">

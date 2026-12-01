@@ -2,12 +2,18 @@ import { Capacitor, registerPlugin } from '@capacitor/core'
 
 type StopFn = () => void
 
+/** How NFC is doing right now: listening, switched off, or not on this device. */
+export type NfcState = 'live' | 'disabled' | 'unsupported'
+
 interface NativeNfcPlugin {
   isSupported(): Promise<{ supported: boolean }>
-  getStatus(): Promise<{ status: 'ENABLED' | 'DISABLED' | 'NOT_SUPPORTED' }>
+  getStatus(): Promise<{ status: 'ENABLED' | 'DISABLED' | 'NOT_SUPPORTED'; reading?: boolean }>
   startScan(): Promise<void>
   cancelScan(): Promise<void>
-  addListener(eventName: 'nfcTag', cb: (data: any) => void): Promise<{ remove: () => void }> & { remove: () => void }
+  openSettings(): Promise<void>
+  addListener(eventName: 'nfcTag', cb: (data: unknown) => void): Promise<{ remove: () => void }> & {
+    remove: () => void
+  }
 }
 
 const NativeNFC = registerPlugin<NativeNfcPlugin>('NFC')
@@ -21,73 +27,125 @@ declare global {
   }
 }
 
+export interface NfcSession {
+  state: NfcState
+  stop: StopFn
+}
+
+const idle = (state: NfcState): NfcSession => ({ state, stop: () => {} })
+
+function messageOf(error: unknown): string {
+  if (error && typeof error === 'object' && 'message' in error) {
+    return String((error as { message?: unknown }).message ?? '')
+  }
+  return String(error ?? '')
+}
+
 /**
- * Attempts to listen for an NFC tag. Uses the phone's native NFC stack when
- * running inside the Capacitor (Android/iOS) shell, and falls back to the Web
- * NFC API (`NDEFReader`) in browsers. Resolves to a stop function when
- * listening, or null when the platform does not support NFC so callers can fall
- * back to a simulation.
+ * Starts listening for an NFC tap.
+ *
+ * Native: registers the `nfcTag` listener and turns on Android reader mode, so a
+ * tag is delivered straight to the app while the pay sheet is open. Web: uses
+ * the Web NFC (`NDEFReader`) API where the browser supports it.
+ *
+ * Always resolves — inspect `state` to tell the three cases apart and show the
+ * right message instead of guessing. `stop` tears the listener down again.
  */
-export async function listenForNfcTap(onTap: () => void): Promise<StopFn | null> {
-  // Native (Capacitor) path — Android/iOS.
+export async function listenForNfcTap(onTap: () => void): Promise<NfcSession> {
   if (Capacitor.isNativePlatform()) {
     try {
       const { supported } = await NativeNFC.isSupported()
-      if (!supported) return null
+      if (!supported) return idle('unsupported')
 
       try {
         const { status } = await NativeNFC.getStatus()
-        if (status !== 'ENABLED') return null
+        if (status === 'NOT_SUPPORTED') return idle('unsupported')
+        if (status === 'DISABLED') return idle('disabled')
       } catch {
-        // treat as available if status check fails
+        // Status check failed: still try to scan below.
       }
 
-      const handle = await NativeNFC.addListener('nfcTag', () => onTap())
+      let handle: { remove: () => void }
+      try {
+        handle = await NativeNFC.addListener('nfcTag', () => onTap())
+      } catch {
+        return idle('unsupported')
+      }
 
-      return () => {
+      try {
+        await NativeNFC.startScan()
+      } catch (error) {
         try {
           handle.remove()
         } catch {
           /* ignore */
         }
+        const reason = messageOf(error)
+        return idle(/DISABLED/i.test(reason) ? 'disabled' : 'unsupported')
+      }
+
+      let stopped = false
+      return {
+        state: 'live',
+        stop: () => {
+          if (stopped) return
+          stopped = true
+          try {
+            handle.remove()
+          } catch {
+            /* ignore */
+          }
+          void NativeNFC.cancelScan().catch(() => {
+            /* ignore */
+          })
+        },
       }
     } catch {
-      return null
+      return idle('unsupported')
     }
   }
 
-  // Web path.
-  if (typeof window === 'undefined' || !window.NDEFReader) return null
+  // Web path (Chrome on Android over HTTPS).
+  if (typeof window === 'undefined' || !window.NDEFReader) return idle('unsupported')
 
   try {
     const controller = new AbortController()
     const reader = new window.NDEFReader()
     await reader.scan({ signal: controller.signal })
     reader.onreading = () => onTap()
-    return () => controller.abort()
+    return { state: 'live', stop: () => controller.abort() }
   } catch {
-    return null
+    return idle('unsupported')
   }
 }
 
-/**
- * Best-effort NFC availability check for UI indicators. Async because the native
- * stack has to be queried on device.
- */
-export async function nfcAvailable(): Promise<boolean> {
+/** Best-effort NFC availability check for UI indicators (Settings). */
+export async function getNfcState(): Promise<NfcState> {
   if (Capacitor.isNativePlatform()) {
     try {
       const { supported } = await NativeNFC.isSupported()
-      if (!supported) return false
+      if (!supported) return 'unsupported'
       try {
         const { status } = await NativeNFC.getStatus()
-        return status === 'ENABLED'
+        if (status === 'NOT_SUPPORTED') return 'unsupported'
+        return status === 'ENABLED' ? 'live' : 'disabled'
       } catch {
-        return true
+        return 'live'
       }
     } catch {
-      return false
+      return 'unsupported'
     }
   }
-  return typeof window !== 'undefined' && 'NDEFReader' in window
+  return typeof window !== 'undefined' && 'NDEFReader' in window ? 'live' : 'unsupported'
+}
+
+/** Opens the phone's own NFC on/off screen (Android only). */
+export async function openNfcSettings(): Promise<boolean> {
+  if (!Capacitor.isNativePlatform()) return false
+  try {
+    await NativeNFC.openSettings()
+    return true
+  } catch {
+    return false
+  }
 }

@@ -374,7 +374,10 @@ export function ActivityScreen({
             onRemoveTransaction?.(selected.id)
             setSelected(null)
           }}
-          onUpdate={onUpdateTransaction}
+          onUpdate={(id, patch) => {
+            onUpdateTransaction?.(id, patch)
+            setSelected((prev) => (prev && prev.id === id ? { ...prev, ...patch } : prev))
+          }}
         />
       )}
     </div>

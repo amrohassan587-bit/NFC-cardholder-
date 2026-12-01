@@ -12,6 +12,8 @@
   --danger: #ff6b6b;
   --ok: #34a853;
   --shadow: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.25, 1);
   color-scheme: dark;
 }
 
@@ -78,13 +80,49 @@ button {
 .screen {
   flex: 1;
   padding: calc(20px + env(safe-area-inset-top)) 20px calc(108px + env(safe-area-inset-bottom));
-  animation: screen-in 0.3s ease;
+  animation: screen-in 0.34s var(--ease-spring) both;
 }
 
 @keyframes screen-in {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Content settles in layer by layer instead of popping in all at once. */
+.screen > :is(.topbar, .carousel, .empty-card, .quick-actions, .profile, .section, .insights, .panel-title, .panel, .about) {
+  animation: rise-in 0.48s var(--ease-spring) both;
+}
+
+.screen > *:nth-child(2) {
+  animation-delay: 0.03s;
+}
+
+.screen > *:nth-child(3) {
+  animation-delay: 0.06s;
+}
+
+.screen > *:nth-child(4) {
+  animation-delay: 0.09s;
+}
+
+.screen > *:nth-child(5) {
+  animation-delay: 0.12s;
+}
+
+.screen > *:nth-child(n + 6) {
+  animation-delay: 0.15s;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -156,7 +194,18 @@ button {
   filter: blur(18px);
   opacity: 0.9;
   pointer-events: none;
-  transition: background 0.4s ease;
+  transition: background 0.6s var(--ease-out);
+  animation: glow-breathe 7s ease-in-out infinite;
+}
+
+@keyframes glow-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .carousel-stage {
@@ -171,10 +220,14 @@ button {
   position: absolute;
   inset: 0;
   cursor: pointer;
-  transition: transform 0.38s cubic-bezier(0.2, 0.8, 0.25, 1), opacity 0.3s ease;
+  transition: transform 0.55s var(--ease-spring), opacity 0.35s ease, filter 0.35s ease;
   will-change: transform;
   outline: none;
   border-radius: 24px;
+}
+
+.carousel-card.is-active:active {
+  filter: brightness(0.97);
 }
 
 .carousel-card:focus-visible {
@@ -199,7 +252,11 @@ button {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: opacity 0.2s ease;
+  transition: opacity 0.2s ease, transform 0.2s var(--ease-spring);
+}
+
+.carousel-arrow:active:not(:disabled) {
+  transform: scale(0.9);
 }
 
 .carousel-arrow:disabled {
@@ -221,7 +278,7 @@ button {
   border-radius: 999px;
   background: var(--border-strong);
   cursor: pointer;
-  transition: width 0.25s ease, background 0.25s ease;
+  transition: width 0.4s var(--ease-spring), background 0.25s ease;
 }
 
 .dot.active {
@@ -1250,7 +1307,39 @@ button {
   border-top: 1px solid var(--border);
   border-radius: 26px 26px 0 0;
   padding: 6px 20px calc(24px + env(safe-area-inset-bottom));
-  animation: slide-up 0.32s cubic-bezier(0.2, 0.8, 0.25, 1);
+  animation: sheet-up 0.42s var(--ease-spring);
+  will-change: transform;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Closing reverses the opening instead of snapping the sheet away. */
+.sheet-backdrop.is-closing {
+  animation: fade-out 0.22s ease forwards;
+  pointer-events: none;
+}
+
+.sheet-backdrop.is-closing .sheet {
+  animation: sheet-down 0.22s cubic-bezier(0.4, 0, 0.9, 0.4) forwards;
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sheet-down {
+  to {
+    transform: translateY(100%);
+  }
 }
 
 @keyframes slide-up {
@@ -1689,7 +1778,7 @@ button {
   inset: 0;
   border-radius: 50%;
   border: 1.5px solid rgba(138, 180, 255, 0.55);
-  animation: ring-pulse 2.6s ease-out infinite;
+  animation: ring-pulse 2.6s var(--ease-out) infinite;
 }
 
 .ring-2 {
@@ -1722,6 +1811,32 @@ button {
   place-items: center;
   background: linear-gradient(150deg, #4f93ff, #1a56c4);
   box-shadow: 0 0 48px rgba(66, 133, 244, 0.55);
+  color: #fff;
+  animation: core-breathe 2.6s ease-in-out infinite;
+}
+
+@keyframes core-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 44px rgba(66, 133, 244, 0.45);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 62px rgba(66, 133, 244, 0.7);
+  }
+}
+
+.nfc-hint {
+  width: 100%;
+  max-width: 280px;
+  margin-top: 14px;
+}
+
+.nfc-hint .secondary-btn {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
   color: #fff;
 }
 
@@ -1766,6 +1881,7 @@ button {
 }
 
 .receipt-check {
+  position: relative;
   width: 88px;
   height: 88px;
   border-radius: 50%;
@@ -1775,7 +1891,58 @@ button {
   color: #fff;
   margin-bottom: 14px;
   box-shadow: 0 0 0 12px rgba(52, 168, 83, 0.14);
-  animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.5, 1);
+  animation: pop 0.55s var(--ease-spring);
+}
+
+.receipt-check::after {
+  content: '';
+  position: absolute;
+  inset: -12px;
+  border-radius: 50%;
+  border: 2px solid rgba(52, 168, 83, 0.55);
+  opacity: 0;
+  animation: check-halo 1.2s var(--ease-out) 0.18s 1 forwards;
+}
+
+@keyframes check-halo {
+  from {
+    transform: scale(0.75);
+    opacity: 0.85;
+  }
+  to {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+/* Receipt details arrive one after another. */
+.receipt-label,
+.receipt-amount,
+.receipt-merchant,
+.receipt-meta,
+.receipt .primary-btn,
+.receipt .secondary-btn {
+  animation: rise-in 0.45s var(--ease-spring) both;
+}
+
+.receipt-amount {
+  animation-delay: 0.06s;
+}
+
+.receipt-merchant {
+  animation-delay: 0.1s;
+}
+
+.receipt-meta {
+  animation-delay: 0.16s;
+}
+
+.receipt .primary-btn {
+  animation-delay: 0.22s;
+}
+
+.receipt .secondary-btn {
+  animation-delay: 0.26s;
 }
 
 @keyframes pop {
@@ -1856,7 +2023,11 @@ button {
   padding: 7px 20px;
   border-radius: 16px;
   cursor: pointer;
-  transition: color 0.2s ease, background 0.2s ease;
+  transition: color 0.2s ease, background 0.3s var(--ease-spring), transform 0.2s var(--ease-spring);
+}
+
+.tab:active {
+  transform: scale(0.94);
 }
 
 .tab.active {
@@ -1866,6 +2037,19 @@ button {
 
 .tab.active svg {
   color: var(--accent);
+  animation: tab-pop 0.45s var(--ease-spring);
+}
+
+@keyframes tab-pop {
+  0% {
+    transform: scale(0.82);
+  }
+  60% {
+    transform: scale(1.14);
+  }
+  100% {
+    transform: scale(1);
+  }
 }
 
 /* ---------- toast ---------- */
@@ -1894,7 +2078,14 @@ button {
   border-radius: 999px;
   font-size: 13px;
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
-  animation: toast-in 0.24s ease;
+  animation: toast-in 0.28s var(--ease-spring), toast-out 0.32s ease 2.25s forwards;
+}
+
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
 }
 
 .toast svg {
@@ -2252,6 +2443,7 @@ button {
   justify-content: center;
   background: rgba(0, 0, 0, 0.7);
   backdrop-filter: blur(6px);
+  animation: fade-in 0.25s ease;
 }
 .lock-card {
   background: var(--surface);
@@ -2261,6 +2453,16 @@ button {
   text-align: center;
   max-width: 320px;
   width: 90%;
+  animation: pop 0.42s var(--ease-spring);
+}
+
+/* Destructive settings row */
+.danger-row {
+  transition: background 0.25s ease;
+}
+
+.danger-row.is-confirming {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 .lock-card h2 { margin: 0 0 8px; }
 .lock-card p { color: var(--muted); margin: 0 0 16px; }

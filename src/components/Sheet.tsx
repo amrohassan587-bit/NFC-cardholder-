@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useBackButton } from '../lib/native'
 import { CloseIcon } from './Icons'
 
@@ -8,12 +8,32 @@ interface SheetProps {
   children: ReactNode
 }
 
+/** Height of the closing animation in styles.css (sheet-out). */
+const CLOSE_MS = 220
+
 export function Sheet({ title, onClose, children }: SheetProps) {
-  useBackButton(onClose)
+  const [closing, setClosing] = useState(false)
+  const closingRef = useRef(false)
+
+  // Animate the sheet down before unmounting it, so closing feels like the
+  // reverse of opening instead of a hard cut.
+  const close = useCallback(() => {
+    if (closingRef.current) return
+    closingRef.current = true
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (reduce) {
+      onClose()
+      return
+    }
+    setClosing(true)
+    window.setTimeout(onClose, CLOSE_MS)
+  }, [onClose])
+
+  useBackButton(close)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') close()
     }
     document.addEventListener('keydown', onKey)
     const previous = document.body.style.overflow
@@ -22,10 +42,14 @@ export function Sheet({ title, onClose, children }: SheetProps) {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = previous
     }
-  }, [onClose])
+  }, [close])
 
   return (
-    <div className="sheet-backdrop" role="presentation" onMouseDown={onClose}>
+    <div
+      className={`sheet-backdrop${closing ? ' is-closing' : ''}`}
+      role="presentation"
+      onMouseDown={close}
+    >
       <div
         className="sheet"
         role="dialog"

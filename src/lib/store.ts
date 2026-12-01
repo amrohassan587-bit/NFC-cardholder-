@@ -164,10 +164,12 @@ export interface WalletApi {
   addPass: (pass: Omit<Pass, 'id' | 'createdAt'>) => void
   removePass: (id: string) => void
   addTransaction: (txn: Omit<Transaction, 'id' | 'date'>) => void
+  removeTransaction: (id: string) => void
   setOwner: (name: string) => void
   setTheme: (theme: 'dark' | 'light') => void
   setRequireUnlock: (value: boolean) => void
   reset: () => void
+  importState: (next: WalletState) => void
 }
 
 export function useWallet(): WalletApi {
@@ -248,6 +250,13 @@ export function useWallet(): WalletApi {
     }))
   }, [])
 
+  const removeTransaction = useCallback((id: string) => {
+    setState((prev) => ({
+      ...prev,
+      transactions: prev.transactions.filter((txn) => txn.id !== id),
+    }))
+  }, [])
+
   const setOwner = useCallback((name: string) => {
     setState((prev) => ({ ...prev, owner: name }))
   }, [])
@@ -264,6 +273,10 @@ export function useWallet(): WalletApi {
     setState(seed())
   }, [])
 
+  const importState = useCallback((next: WalletState) => {
+    setState({ ...seed(), ...next })
+  }, [])
+
   return {
     state,
     addCard,
@@ -273,9 +286,11 @@ export function useWallet(): WalletApi {
     addPass,
     removePass,
     addTransaction,
+    removeTransaction,
     setOwner,
     setTheme,
     setRequireUnlock,
     reset,
+    importState,
   }
 }

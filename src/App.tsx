@@ -103,6 +103,7 @@ function WalletApp() {
           transactions={state.transactions}
           cards={state.cards}
           currencyCode={state.currency}
+          onRemoveTransaction={wallet.removeTransaction}
         />
       )}
 
@@ -117,6 +118,11 @@ function WalletApp() {
             setIndex(0)
           }}
           onAddCard={() => setAddCardOpen(true)}
+          onImportWallet={(next) => {
+            wallet.importState(next)
+            setIndex(0)
+            toast('Wallet imported')
+          }}
         />
       )}
 
@@ -197,6 +203,7 @@ function WalletApp() {
         <TapToPay
           card={tapCard}
           currencyCode={state.currency}
+          requireUnlock={state.requireUnlock}
           onClose={() => setTapCardId(null)}
           onPaid={({ merchant, amount, category, method }) => {
             wallet.addTransaction({

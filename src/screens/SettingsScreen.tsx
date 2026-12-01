@@ -12,6 +12,7 @@ interface Props {
   onRequireUnlock: (value: boolean) => void
   onReset: () => void
   onAddCard: () => void
+  onImportWallet: (state: WalletState) => void
 }
 
 export function SettingsScreen({
@@ -21,6 +22,7 @@ export function SettingsScreen({
   onRequireUnlock,
   onReset,
   onAddCard,
+  onImportWallet,
 }: Props) {
   const [confirmReset, setConfirmReset] = useState(false)
   const toast = useToast()
@@ -127,6 +129,63 @@ export function SettingsScreen({
             </div>
           </div>
           <span className={`status-dot${supported ? ' ok' : ''}`} />
+        </div>
+      </div>
+
+      <h2 className="panel-title">Backup</h2>
+      <div className="panel">
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Export wallet</p>
+            <p className="row-sub">Download a JSON backup of cards, passes and activity.</p>
+          </div>
+          <button
+            className="pill-btn"
+            type="button"
+            onClick={() => {
+              const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `nfc-cardholder-backup-${new Date().toISOString().slice(0, 10)}.json`
+              document.body.appendChild(a)
+              a.click()
+              document.body.removeChild(a)
+              URL.revokeObjectURL(url)
+              toast('Backup downloaded')
+            }}
+          >
+            Export
+          </button>
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Import wallet</p>
+            <p className="row-sub">Restore from a backup file (replaces current data).</p>
+          </div>
+          <label className="pill-btn" style={{ cursor: 'pointer' }}>
+            Import
+            <input
+              type="file"
+              accept="application/json"
+              style={{ display: 'none' }}
+              onChange={async (event) => {
+                const file = event.target.files?.[0]
+                if (!file) return
+                try {
+                  const text = await file.text()
+                  const parsed = JSON.parse(text) as WalletState
+                  if (!parsed || !Array.isArray(parsed.cards)) throw new Error('invalid')
+                  onImportWallet(parsed)
+                  toast('Wallet restored from backup')
+                } catch {
+                  toast('Could not read that backup file')
+                } finally {
+                  event.target.value = ''
+                }
+              }}
+            />
+          </label>
         </div>
       </div>
 

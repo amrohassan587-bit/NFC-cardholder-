@@ -25,6 +25,32 @@ export function PassSheet({ pass, onClose, onRemove }: Props) {
   useBackButton(onClose)
 
   useEffect(() => {
+    let lock: any = null
+    const request = async () => {
+      try {
+        if ('wakeLock' in navigator) {
+          lock = await (navigator as any).wakeLock.request('screen')
+        }
+      } catch {
+        /* wake lock unsupported or denied */
+      }
+    }
+    request()
+    const onVis = () => {
+      if (document.visibilityState === 'visible') request()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      document.removeEventListener('visibilitychange', onVis)
+      try {
+        lock?.release?.()
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [])
+
+  useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
     }

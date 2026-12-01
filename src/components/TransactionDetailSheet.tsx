@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react'
+import { dayLabel, timeLabel } from '../lib/ui'
+import { currency, last4 } from '../lib/cards'
+import type { Transaction, WalletCard } from '../lib/types'
+import { Sheet } from './Sheet'
+import { TrashIcon } from './Icons'
+import { useToast } from './Toast'
+
+interface Props {
+  transaction: Transaction
+  card: WalletCard | undefined
+  currencyCode: string
+  onClose: () => void
+  onRemove: () => void
+}
+
+export function TransactionDetailSheet({ transaction, card, currencyCode, onClose, onRemove }: Props) {
+  const toast = useToast()
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  const [confirming, setConfirming] = useState(false)
+  // eslint-disable-next-line no-unused-vars
+  void confirming
+
+  return (
+    <Sheet title="Payment details" onClose={onClose}>
+      <div className="detail-list">
+        <div className="detail-row">
+          <span className="detail-key">Merchant</span>
+          <span className="detail-val">{transaction.merchant}</span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">Amount</span>
+          <span className="detail-val">
+            {transaction.kind === 'refund' ? '-' : ''}
+            {currency(transaction.amount, currencyCode)}
+          </span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">Date</span>
+          <span className="detail-val">
+            {dayLabel(transaction.date)} · {timeLabel(transaction.date)}
+          </span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">Method</span>
+          <span className="detail-val">{transaction.method === 'nfc' ? 'Tap to pay (NFC)' : 'Online'}</span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">Category</span>
+          <span className="detail-val">{transaction.category}</span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">Card</span>
+          <span className="detail-val">
+            {card ? `${card.nickname || 'Card'} ••${last4(card.number)}` : 'Removed card'}
+          </span>
+        </div>
+        <div className="detail-row">
+          <span className="detail-key">Type</span>
+          <span className="detail-val">{transaction.kind === 'refund' ? 'Refund' : 'Purchase'}</span>
+        </div>
+      </div>
+
+      <div className="action-list">
+        <button
+          className="action-row action-row-danger"
+          type="button"
+          onClick={() => setConfirming(true)}
+        >
+          <TrashIcon size={20} />
+          <span className="action-label">Remove from activity</span>
+        </button>
+      </div>
+
+      {confirming && (
+        <div className="confirm">
+          <p className="confirm-text">Remove this payment from your activity?</p>
+          <div className="confirm-actions">
+            <button className="secondary-btn" type="button" onClick={() => setConfirming(false)}>
+              Keep
+            </button>
+            <button
+              className="danger-btn"
+              type="button"
+              onClick={() => {
+                onRemove()
+                onClose()
+                toast('Payment removed')
+              }}
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      )}
+    </Sheet>
+  )
+}

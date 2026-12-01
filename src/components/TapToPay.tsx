@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { currency } from '../lib/cards'
 import { useBackButton } from '../lib/native'
 import { listenForNfcTap } from '../lib/nfc'
+import { requestUnlock } from '../lib/biometric'
 import type { Category, WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
 import { CheckIcon, ContactlessIcon, NfcIcon } from './Icons'
@@ -20,6 +21,7 @@ const MERCHANTS: { name: string; category: Category; min: number; max: number }[
 interface TapToPayProps {
   card: WalletCard
   currencyCode: string
+  requireUnlock?: boolean
   onClose: () => void
   onPaid: (payment: {
     merchant: string
@@ -29,7 +31,10 @@ interface TapToPayProps {
   }) => void
 }
 
-export function TapToPay({ card, currencyCode, onClose, onPaid }: TapToPayProps) {
+export function TapToPay({ card, currencyCode, requireUnlock, onClose, onPaid }: TapToPayProps) {
+  const [unlocked, setUnlocked] = useState(true)
+  const unlockedRef = useRef(unlocked)
+  unlockedRef.current = unlocked
   const [stage, setStage] = useState<'ready' | 'listening' | 'paid'>('ready')
   const [nfcState, setNfcState] = useState<'checking' | 'live' | 'unavailable'>('checking')
   const [receipt, setReceipt] = useState<{ merchant: string; amount: number; category: Category } | null>(null)
@@ -38,6 +43,7 @@ export function TapToPay({ card, currencyCode, onClose, onPaid }: TapToPayProps)
 
   const completePayment = () => {
     if (paidRef.current) return
+    if (requireUnlock && !unlockedRef.current) return
     paidRef.current = true
     const pick = MERCHANTS[Math.floor(Math.random() * MERCHANTS.length)]
     const amount = Number((pick.min + Math.random() * (pick.max - pick.min)).toFixed(2))
@@ -46,6 +52,20 @@ export function TapToPay({ card, currencyCode, onClose, onPaid }: TapToPayProps)
     setStage('paid')
     stopRef.current?.()
   }
+
+  useEffect(() => {
+    if (!requireUnlock) return
+    let cancelled = false
+    setUnlocked(false)
+    requestUnlock('Confirm payment').then((ok) => {
+      if (cancelled) return
+      if (ok) setUnlocked(true)
+      else onClose()
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [requireUnlock, onClose])
 
   useEffect(() => {
     const previous = document.body.style.overflow
@@ -125,8 +145,8 @@ export function TapToPay({ card, currencyCode, onClose, onPaid }: TapToPayProps)
           </div>
 
           <div className="pay-actions">
-            <button className="primary-btn" type="button" onClick={completePayment}>
-              Simulate a tap
+            <button className="primary-btn" type="button" onClick={completePayment} disabled={requireUnlock && !unlocked}>
+              {requireUnlock && !unlocked ? 'Unlocking…' : 'Simulate a tap'}
             </button>
             <button className="secondary-btn" type="button" onClick={onClose}>
               Cancel

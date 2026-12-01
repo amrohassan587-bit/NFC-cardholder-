@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cardLabel, currency, groupNumber, maskNumber } from '../lib/cards'
 import type { WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
@@ -34,6 +34,12 @@ export function CardDetailsSheet({
   const [revealed, setRevealed] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const toast = useToast()
+
+  useEffect(() => {
+    if (!revealed) return
+    const timer = window.setTimeout(() => setRevealed(false), 30000)
+    return () => window.clearTimeout(timer)
+  }, [revealed])
 
   const copy = async (value: string, what: string) => {
     try {

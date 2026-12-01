@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { themeOf } from '../lib/cards'
+import { useBackButton } from '../lib/native'
 import type { Pass } from '../lib/types'
 import { Barcode } from './Barcode'
 import { CopyIcon, TrashIcon } from './Icons'
@@ -20,6 +21,8 @@ const kindLabel: Record<Pass['kind'], string> = {
 export function PassSheet({ pass, onClose, onRemove }: Props) {
   const toast = useToast()
   const theme = themeOf(pass.theme)
+
+  useBackButton(onClose)
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

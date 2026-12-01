@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useWallet } from './lib/store'
+import { useBackButton } from './lib/native'
 import { currency } from './lib/cards'
 import type { Pass, WalletCard } from './lib/types'
 import { ToastProvider, useToast } from './components/Toast'
@@ -33,6 +34,9 @@ function WalletApp() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [tab])
+
+  // From Activity/Settings, back returns to the wallet instead of leaving the app.
+  useBackButton(tab === 'wallet' ? null : () => setTab('wallet'))
 
   const openCard = state.cards.find((card) => card.id === cardOpenId) ?? null
   const openPass = state.passes.find((pass) => pass.id === passOpenId) ?? null

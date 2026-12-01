@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
+import { useBackButton } from '../lib/native'
 import { CloseIcon } from './Icons'
 
 interface SheetProps {
@@ -8,6 +9,8 @@ interface SheetProps {
 }
 
 export function Sheet({ title, onClose, children }: SheetProps) {
+  useBackButton(onClose)
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()

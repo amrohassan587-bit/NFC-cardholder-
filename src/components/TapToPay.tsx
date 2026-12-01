@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { currency } from '../lib/cards'
+import { useBackButton } from '../lib/native'
 import { listenForNfcTap } from '../lib/nfc'
 import type { Category, WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
@@ -82,6 +83,14 @@ export function TapToPay({ card, currencyCode, onClose, onPaid }: TapToPayProps)
     }
     onClose()
   }
+
+  // Back closes the receipt the same way "Done" does, so the payment is kept.
+  const finishRef = useRef(finish)
+  finishRef.current = finish
+  useBackButton(() => {
+    if (stage === 'paid') finishRef.current()
+    else onClose()
+  })
 
   return (
     <div className="pay-overlay" role="dialog" aria-modal="true" aria-label="Tap to pay">

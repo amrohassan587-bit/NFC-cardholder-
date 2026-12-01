@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { syncStatusBar } from './native'
 import type { Pass, Transaction, WalletCard, WalletState } from './types'
 
 const STORAGE_KEY = 'nfc-cardholder.v1'
@@ -185,6 +186,7 @@ export function useWallet(): WalletApi {
     document
       .querySelector('meta[name="theme-color"]')
       ?.setAttribute('content', state.theme === 'dark' ? '#0f1115' : '#f4f5f7')
+    void syncStatusBar(state.theme)
   }, [state.theme])
 
   const addCard = useCallback<WalletApi['addCard']>((input) => {

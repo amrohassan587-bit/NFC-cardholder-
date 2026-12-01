@@ -1241,6 +1241,7 @@ button {
 .sheet {
   width: 100%;
   max-width: 520px;
+  /* dvh shrinks with the keyboard (adjustResize) so fields stay reachable */
   max-height: 90dvh;
   overflow: hidden;
   display: flex;
@@ -1552,7 +1553,7 @@ button {
 .pass-sheet {
   width: 100%;
   max-width: 460px;
-  margin-bottom: 20px;
+  margin-bottom: calc(20px + env(safe-area-inset-bottom));
   border-radius: 26px;
   overflow: hidden;
   background: var(--surface);

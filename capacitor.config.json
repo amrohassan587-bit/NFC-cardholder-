@@ -2,5 +2,11 @@
   "appId": "com.nfccardholder.app",
   "appName": "NFC Cardholder",
   "webDir": "dist",
-  "backgroundColor": "#0f1115"
+  "backgroundColor": "#0f1115",
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "backgroundColor": "#0f1115"
+    }
+  }
 }

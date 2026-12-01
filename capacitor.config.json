@@ -1,0 +1,6 @@
+{
+  "appId": "com.nfccardholder.app",
+  "appName": "NFC Cardholder",
+  "webDir": "dist",
+  "backgroundColor": "#0f1115"
+}

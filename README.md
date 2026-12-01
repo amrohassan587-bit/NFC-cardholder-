@@ -123,7 +123,7 @@ no network calls. The first launch seeds two demo cards, two passes and six tran
 ```
 .
 ├── apk/
-│   └── nfc-cardholder-1.0.0-debug.apk   prebuilt debug APK
+│   └── nfc-cardholder-1.1.0-debug.apk   prebuilt debug APK
 ├── android/                             Capacitor Android project (Gradle)
 ├── docs/
 │   ├── icon-1024.png                    app icon source

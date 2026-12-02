@@ -257,7 +257,7 @@ public class CardReaderPlugin extends Plugin {
             if (iso == null) return out;
 
             try {
-                iso.setTimeout(4000);
+                iso.setTimeout(10000);
                 iso.connect();
             } catch (Exception e) {
                 Log.d(TAG, "IsoDep connect failed", e);

@@ -12,10 +12,10 @@ shipped as an installable **Android APK** as well as a normal website.
 
 **Android APK v1.13.0 (no build tools needed):**
 
-[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.13.5%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@8acf4d2/apk/nfc-cardholder-1.13.5-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.13.5%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@79a6cf2/apk/nfc-cardholder-1.13.5-debug.apk)
 
 Download link:
-**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@8acf4d2/apk/nfc-cardholder-1.13.5-debug.apk**
+**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@79a6cf2/apk/nfc-cardholder-1.13.5-debug.apk**
 
 6.6 MB · Android 5.1+ (minSdk 22, targetSdk 34)
 

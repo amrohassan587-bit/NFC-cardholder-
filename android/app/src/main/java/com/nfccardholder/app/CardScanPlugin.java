@@ -121,8 +121,10 @@ public class CardScanPlugin extends Plugin {
                 Button cancel = new Button(activity);
                 cancel.setText("Cancel");
                 cancel.setOnClickListener(v -> {
-                    dismissScanner();
+                    // Resolve before dismissing: the dismiss listener would otherwise
+                    // claim the call and report CANCELLED over this result.
                     resolveError(call, "CANCELLED");
+                    dismissScanner();
                 });
                 buttons.addView(cancel);
 
@@ -165,8 +167,8 @@ public class CardScanPlugin extends Plugin {
                 Log.d(TAG, "camera bound for card scan");
             } catch (Exception e) {
                 Log.e(TAG, "camera failed to start", e);
-                dismissScanner();
                 resolveError(call, "CAMERA_FAILED");
+                dismissScanner();
             }
         }, ContextCompat.getMainExecutor(activity));
     }
@@ -201,6 +203,7 @@ public class CardScanPlugin extends Plugin {
                         shutter.setEnabled(true);
                         shutter.setText("Capture");
                         resolveError(call, "CAPTURE_FAILED");
+                        dismissScanner();
                     }
                 });
     }
@@ -215,21 +218,26 @@ public class CardScanPlugin extends Plugin {
                     .addOnSuccessListener(text -> {
                         JSObject result = parse(text.getText());
                         deleteQuietly(file);
+                        // Claim the call before closing the dialog, otherwise its dismiss
+                        // listener resolves CANCELLED and the scanned fields are lost.
+                        if (!settled.compareAndSet(false, true)) {
+                            dismissScanner();
+                            return;
+                        }
                         dismissScanner();
-                        if (!settled.compareAndSet(false, true)) return;
-                        main.post(() -> call.resolve(result));
+                        call.resolve(result);
                     })
                     .addOnFailureListener(error -> {
                         Log.e(TAG, "text recognition failed", error);
                         deleteQuietly(file);
-                        dismissScanner();
                         resolveError(call, "READ_FAILED");
+                        dismissScanner();
                     });
         } catch (Exception e) {
             Log.e(TAG, "could not read the captured photo", e);
             deleteQuietly(file);
-            dismissScanner();
             resolveError(call, "READ_FAILED");
+            dismissScanner();
         }
     }
 

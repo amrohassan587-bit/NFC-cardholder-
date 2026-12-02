@@ -254,10 +254,11 @@ public class CardReaderPlugin extends Plugin {
         }
     }
 
-    /** Best-effort EMV conversation with one contactless card. */
+    /** EMV reading, now driven by the devnied EMV-NFC-Paycard-Enrollment
+     *  library. The library owns the PPSE/AID/GPO/AFL/record conversation;
+     *  we only wrap the IsoDep in an IProvider (so APDUs are still logged
+     *  when debug is on) and map the resulting EmvCard onto ReadOutcome. */
     private static final class EmvReader {
-        private static final String PPSE = "325041592E5359532E4444463031"; // 2PAY.SYS.DDF01
-
         static ReadOutcome read(Tag tag, boolean debug) {
             ReadOutcome out = new ReadOutcome();
             try {
@@ -271,6 +272,7 @@ public class CardReaderPlugin extends Plugin {
             IsoDep iso = IsoDep.get(tag);
             if (iso == null) return out;
 
+            List<String> transcript = new ArrayList<>();
             try {
                 iso.setTimeout(10000);
                 iso.connect();
@@ -285,28 +287,75 @@ public class CardReaderPlugin extends Plugin {
                 byte[] historical = iso.getHistoricalBytes();
                 if (historical != null) out.historical = hex(historical);
 
-                List<String> transcript = new ArrayList<>();
-                byte[] ppseResponse = apdu(iso, selectByName(hexToBytes(PPSE)), debug, transcript);
-                if (!isOk(ppseResponse)) {
-                    Log.d(TAG, "PPSE not supported");
-                    return out;
-                }
+                Provider provider = new Provider(iso, debug, transcript);
+                com.github.devnied.emvnfccard.model.EmvCard card;
+                com.github.devnied.emvnfccard.parser.EmvTemplate.Config config =
+                        com.github.devnied.emvnfccard.parser.EmvTemplate.Config()
+                                .setContactLess(true)
+                                .setReadAllAids(true)
+                                .setReadTransactions(true)
+                                .setReadCplc(true)
+                                .setReadAt(true);
+                com.github.devnied.emvnfccard.parser.EmvTemplate template =
+                        com.github.devnied.emvnfccard.parser.EmvTemplate.Builder()
+                                .setProvider(provider)
+                                .setConfig(config)
+                                .build();
+                card = template.readEmvCard();
 
-                List<byte[]> aids = new ArrayList<>();
-                findTag(parseTlv(data(ppseResponse)), 0x4F, aids);
-                if (aids.isEmpty()) return out;
-
-                // Try each application the card offers until one yields a PAN.
-                // Some cards expose both a credit and a debit AID.
-                for (byte[] candidate : aids) {
-                    if (!out.number.isEmpty()) break;
-                    tryAid(iso, candidate, debug, transcript, out);
-                }
                 out.transcript.addAll(transcript);
 
-                if (out.paymentCard && out.number.isEmpty()) out.protectedNumber = true;
+                if (card != null) {
+                    String number = card.getCardNumber();
+                    if (number != null) out.number = number.replaceAll("[^0-9]", "");
+
+                    java.util.Date expiry = card.getExpireDate();
+                    if (expiry != null) {
+                        java.util.Calendar c = java.util.Calendar.getInstance();
+                        c.setTime(expiry);
+                        int mm = c.get(java.util.Calendar.MONTH) + 1;
+                        int yy = c.get(java.util.Calendar.YEAR) % 100;
+                        out.expiry = String.format(Locale.US, "%02d/%02d", mm, yy);
+                    }
+
+                    String first = card.getHolderFirstname();
+                    String last = card.getHolderLastname();
+                    StringBuilder name = new StringBuilder();
+                    if (first != null && !first.trim().isEmpty()) name.append(first.trim());
+                    if (last != null && !last.trim().isEmpty()) {
+                        if (name.length() > 0) name.append(' ');
+                        name.append(last.trim());
+                    }
+                    out.holder = name.toString();
+
+                    byte[] aidBytes = null;
+                    if (card.getApplications() != null && !card.getApplications().isEmpty()) {
+                        com.github.devnied.emvnfccard.model.Application app = card.getApplications().get(0);
+                        if (app.getAid() != null) aidBytes = app.getAid();
+                    }
+                    if (aidBytes == null && card.getType() != null && card.getType().getAidByte() != null
+                            && card.getType().getAidByte().length > 0) {
+                        aidBytes = card.getType().getAidByte()[0];
+                    }
+                    if (aidBytes != null && aidBytes.length > 0) out.aid = hex(aidBytes);
+
+                    com.github.devnied.emvnfccard.enums.EmvCardScheme scheme = card.getType();
+                    if (scheme != null) out.scheme = schemeName(scheme);
+                    else out.scheme = "card";
+
+                    out.paymentCard = (card.getType() != null || out.aid.length() > 0);
+                    if (out.paymentCard && out.number.isEmpty()) out.protectedNumber = true;
+
+                    if (card.getState() == com.github.devnied.emvnfccard.model.enums.CardStateEnum.LOCKED) {
+                        out.protectedNumber = true;
+                    }
+                }
+            } catch (com.github.devnied.emvnfccard.exception.CommunicationException e) {
+                Log.w(TAG, "EMV read stopped early", e);
+                out.transcript.addAll(transcript);
             } catch (Exception e) {
                 Log.w(TAG, "EMV read stopped early", e);
+                out.transcript.addAll(transcript);
             } finally {
                 try {
                     iso.close();
@@ -314,312 +363,65 @@ public class CardReaderPlugin extends Plugin {
                     /* best effort */
                 }
             }
+            if (out.transcript.isEmpty()) out.transcript.addAll(transcript);
             return out;
         }
 
-        /** Tries one application: select, GPO, then AFL records and a small
-         *  record sweep. Returns true if any record was readable. */
-        private static boolean tryAid(IsoDep iso, byte[] aid, boolean debug, List<String> transcript, ReadOutcome out) {
-            out.aid = hex(aid);
-            out.scheme = schemeForAid(out.aid);
-            out.paymentCard = true;
-            Log.d(TAG, "trying AID " + out.aid + " (" + out.scheme + ")");
+        private static String schemeName(com.github.devnied.emvnfccard.enums.EmvCardScheme scheme) {
+            if (scheme == null) return "";
+            String name = scheme.name().toLowerCase(Locale.US);
+            // Map library scheme names to our SCHEME_LABEL keys where possible.
+            if (name.contains("visa")) return "visa";
+            if (name.contains("master")) return "mastercard";
+            if (name.contains("maestro")) return "maestro";
+            if (name.contains("amex") || name.contains("express")) return "amex";
+            if (name.contains("jcb")) return "jcb";
+            if (name.contains("union")) return "unionpay";
+            if (name.contains("rupay") || name.contains("ru_pay")) return "rupay";
+            if (name.contains("mir")) return "mir";
+            if (name.contains("elo")) return "elo";
+            if (name.contains("cb") || name.contains("carte")) return "card";
+            return name.isEmpty() ? "card" : name;
+        }
 
-            byte[] selectAid = apdu(iso, selectByName(aid), debug, transcript);
-            if (!isOk(selectAid)) return false;
+        /** Provider that delegates to IsoDep and logs every APDU when debug. */
+        private static final class Provider implements com.github.devnied.emvnfccard.parser.IProvider {
+            private final IsoDep iso;
+            private final boolean debug;
+            private final List<String> transcript;
 
-            List<byte[]> pdols = new ArrayList<>();
-            findTag(parseTlv(data(selectAid)), 0x9F38, pdols);
-
-            byte[] gpo;
-            if (pdols.isEmpty()) {
-                gpo = apdu(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }), debug, transcript);
-            } else {
-                byte[] pdolData = fillPdol(pdols.get(0));
-                byte[] commandData = new byte[2 + aid.length + pdolData.length];
-                commandData[0] = (byte) 0x83;
-                commandData[1] = (byte) (aid.length + pdolData.length);
-                System.arraycopy(aid, 0, commandData, 2, aid.length);
-                System.arraycopy(pdolData, 0, commandData, 2 + aid.length, pdolData.length);
-                gpo = apdu(iso, gpoCommand(commandData), debug, transcript);
+            Provider(IsoDep iso, boolean debug, List<String> transcript) {
+                this.iso = iso;
+                this.debug = debug;
+                this.transcript = transcript;
             }
 
-            boolean anyRecord = false;
-            if (isOk(gpo)) {
-                byte[] gpoData = data(gpo);
-                List<byte[]> afls = new ArrayList<>();
-                if (gpoData.length > 0 && (gpoData[0] & 0xFF) == 0x80) {
-                    // Format 1: 80 <AIP 2 bytes> <AFL...>. The AFL is not a
-                    // TLV, so handle it directly.
-                    if (gpoData.length > 2) {
-                        byte[] afl = Arrays.copyOfRange(gpoData, 2, gpoData.length);
-                        anyRecord = readAfl(iso, afl, debug, transcript, out);
+            @Override
+            public byte[] transceive(byte[] command) throws com.github.devnied.emvnfccard.exception.CommunicationException {
+                try {
+                    byte[] response = iso.transceive(command);
+                    if (debug) {
+                        String line = ">> " + hex(command) + "\n<< " + (response == null ? "<exception>" : hex(response));
+                        transcript.add(line);
+                        Log.d(TAG, line.replace("\n", "  "));
                     }
-                } else {
-                    findTag(parseTlv(gpoData), 0x94, afls);
-                    if (!afls.isEmpty()) anyRecord = readAfl(iso, afls.get(0), debug, transcript, out);
-                }
-            } else {
-                Log.d(TAG, "GPO rejected for " + out.aid);
-            }
-
-            if (out.number.isEmpty()) {
-                for (int sfi = 1; sfi <= 3 && out.number.isEmpty(); sfi++) {
-                    for (int record = 1; record <= 5 && out.number.isEmpty(); record++) {
-                        byte[] response = apdu(iso, readRecord(record, sfi), debug, transcript);
-                        if (isOk(response)) collect(parseTlv(data(response)), out);
+                    return response;
+                } catch (Exception e) {
+                    if (debug) {
+                        String line = ">> " + hex(command) + "\n<< <exception: " + e.getClass().getSimpleName() + ">";
+                        transcript.add(line);
+                        Log.d(TAG, line.replace("\n", "  "));
                     }
-                }
-            }
-            return anyRecord || !out.number.isEmpty();
-        }
-
-        /** Walks the application file locator and reads each listed record. */
-        private static boolean readAfl(IsoDep iso, byte[] afl, boolean debug, List<String> transcript, ReadOutcome out) {
-            boolean any = false;
-            for (int i = 0; i + 3 < afl.length; i += 4) {
-                int sfi = (afl[i] & 0xFF) >> 3;
-                int first = afl[i + 1] & 0xFF;
-                int last = afl[i + 2] & 0xFF;
-                if (sfi == 0 || first == 0) continue;
-                for (int record = first; record <= last; record += 1) {
-                    byte[] response = apdu(iso, readRecord(record, sfi), debug, transcript);
-                    if (!isOk(response)) continue;
-                    any = true;
-                    collect(parseTlv(data(response)), out);
-                }
-            }
-            return any;
-        }
-
-        /** Picks PAN, track 2, expiry and holder out of one TLV tree. */
-        private static void collect(List<Tlv> tlvs, ReadOutcome out) {
-            List<byte[]> values = new ArrayList<>();
-            findTag(tlvs, 0x5A, values);
-            if (!values.isEmpty() && out.number.isEmpty()) {
-                out.number = numeric(values.get(0));
-            }
-
-            values.clear();
-            findTag(tlvs, 0x57, values);
-            if (!values.isEmpty()) {
-                String track2 = numeric(values.get(0));
-                int sep = track2.indexOf('D');
-                String pan = sep >= 0 ? track2.substring(0, sep) : track2;
-                if (out.number.isEmpty() && pan.length() >= 12) out.number = pan;
-                if (out.expiry.isEmpty() && sep >= 0 && track2.length() >= sep + 5) {
-                    String yy = track2.substring(sep + 1, sep + 3);
-                    String mm = track2.substring(sep + 3, sep + 5);
-                    if (validMonth(mm)) out.expiry = mm + "/" + yy;
+                    throw new com.github.devnied.emvnfccard.exception.CommunicationException(e.getMessage());
                 }
             }
 
-            values.clear();
-            findTag(tlvs, 0x5F24, values);
-            if (!values.isEmpty() && out.expiry.isEmpty()) {
-                String bcd = bcdDigits(values.get(0));
-                if (bcd.length() >= 4 && validMonth(bcd.substring(2, 4))) {
-                    out.expiry = bcd.substring(2, 4) + "/" + bcd.substring(0, 2);
-                }
+            @Override
+            public byte[] getAt() {
+                byte[] ats = iso.getHiLayerResponse();
+                if (ats == null) ats = iso.getHistoricalBytes();
+                return ats;
             }
-
-            values.clear();
-            findTag(tlvs, 0x5F20, values);
-            if (!values.isEmpty() && out.holder.isEmpty()) {
-                String name = new String(values.get(0), java.nio.charset.StandardCharsets.ISO_8859_1)
-                        .replaceAll("[\\p{Cntrl}]", " ")
-                        .replaceAll("\\s+", " ")
-                        .trim();
-                if (name.length() >= 2) out.holder = name;
-            }
-        }
-
-        private static boolean validMonth(String mm) {
-            try {
-                int value = Integer.parseInt(mm);
-                return value >= 1 && value <= 12;
-            } catch (Exception e) {
-                return false;
-            }
-        }
-
-        private static String schemeForAid(String aid) {
-            if (aid == null) return "";
-            String upper = aid.toUpperCase(Locale.US);
-            if (upper.startsWith("A000000003")) return "visa";
-            if (upper.startsWith("A000000004")) return "mastercard";
-            if (upper.startsWith("A000000005")) return "maestro";
-            if (upper.startsWith("A000000025")) return "amex";
-            if (upper.startsWith("A000000065")) return "jcb";
-            if (upper.startsWith("A000000333")) return "unionpay";
-            if (upper.startsWith("A000000524")) return "rupay";
-            if (upper.startsWith("A000000658")) return "mir";
-            if (upper.startsWith("A000000626") || upper.startsWith("A000000650")) return "elo";
-            return "card";
-        }
-
-        /** Fills the PDOL with plausible terminal values instead of all zeros,
-         *  which some issuers reject (e.g. an invalid country code). */
-        private static byte[] fillPdol(byte[] pdol) {
-            // First pass: work out the total size and each entry's (tag, length).
-            List<int[]> entries = new ArrayList<>();
-            int size = 0;
-            int i = 0;
-            while (i < pdol.length) {
-                int tagByte = pdol[i] & 0xFF;
-                int tagLength = ((tagByte & 0x1F) == 0x1F) ? 2 : 1;
-                if (i + tagLength > pdol.length) break;
-                int tag = tagByte;
-                if (tagLength == 2) tag = (tagByte << 8) | (pdol[i + 1] & 0xFF);
-                i += tagLength;
-                if (i >= pdol.length) break;
-                int length = pdol[i] & 0xFF;
-                i += 1;
-                if (length < 0 || size + length > 4096) break;
-                entries.add(new int[] { tag, length, size });
-                size += length;
-            }
-            byte[] data = new byte[size];
-            java.util.Random random = new java.util.Random();
-            for (int[] entry : entries) {
-                int tag = entry[0];
-                int length = entry[1];
-                int offset = entry[2];
-                if (tag == 0x9F1A && length >= 2) {
-                    // Terminal country code: United States.
-                    data[offset] = 0x08;
-                    data[offset + 1] = 0x40;
-                } else if (tag == 0x9F35 && length >= 1) {
-                    data[offset] = 0x22; // attended, online-capable terminal
-                } else if (tag == 0x9F37) {
-                    for (int n = 0; n < length; n += 1) data[offset + n] = (byte) random.nextInt(256);
-                } else if (tag == 0x9F40 && length >= 5) {
-                    data[offset] = 0x60; // additional terminal capabilities
-                }
-                // Everything else stays zero-filled.
-            }
-            return data;
-        }
-
-        // --- APDU helpers -------------------------------------------------
-
-        private static byte[] selectByName(byte[] name) {
-            byte[] command = new byte[6 + name.length];
-            command[0] = 0x00;
-            command[1] = (byte) 0xA4;
-            command[2] = 0x04;
-            command[3] = 0x00;
-            command[4] = (byte) name.length;
-            System.arraycopy(name, 0, command, 5, name.length);
-            command[command.length - 1] = 0x00;
-            return command;
-        }
-
-        private static byte[] gpoCommand(byte[] data) {
-            byte[] command = new byte[6 + data.length];
-            command[0] = (byte) 0x80;
-            command[1] = (byte) 0xAE;
-            command[2] = 0x00;
-            command[3] = 0x00;
-            command[4] = (byte) data.length;
-            System.arraycopy(data, 0, command, 5, data.length);
-            command[command.length - 1] = 0x00;
-            return command;
-        }
-
-        private static byte[] readRecord(int record, int sfi) {
-            return new byte[] {
-                    0x00, (byte) 0xB2, (byte) record, (byte) ((sfi << 3) | 0x04), 0x00
-            };
-        }
-
-        private static byte[] transceiveQuietly(IsoDep iso, byte[] command) {
-            try {
-                return iso.transceive(command);
-            } catch (Exception e) {
-                return null;
-            }
-        }
-
-        /** Transceive plus, when debug is on, a raw APDU line in the transcript. */
-        private static byte[] apdu(IsoDep iso, byte[] command, boolean debug, List<String> transcript) {
-            byte[] response = transceiveQuietly(iso, command);
-            if (debug) {
-                String line = ">> " + hex(command) + "\n<< " + (response == null ? "<exception>" : hex(response));
-                transcript.add(line);
-                Log.d(TAG, line.replace("\n", "  "));
-            }
-            return response;
-        }
-
-        private static boolean isOk(byte[] response) {
-            if (response == null || response.length < 2) return false;
-            int sw1 = response[response.length - 2] & 0xFF;
-            int sw2 = response[response.length - 1] & 0xFF;
-            return sw1 == 0x90 && sw2 == 0x00;
-        }
-
-        /** Response payload without the two status bytes. */
-        private static byte[] data(byte[] response) {
-            if (response == null || response.length < 2) return new byte[0];
-            return Arrays.copyOfRange(response, 0, response.length - 2);
-        }
-    }
-
-    // ------------------------------------------------------------------
-    // TLV parsing
-    // ------------------------------------------------------------------
-
-    private static final class Tlv {
-        final int tag;
-        final byte[] value;
-        final List<Tlv> children;
-
-        Tlv(int tag, byte[] value, List<Tlv> children) {
-            this.tag = tag;
-            this.value = value;
-            this.children = children;
-        }
-    }
-
-    private static List<Tlv> parseTlv(byte[] data) {
-        List<Tlv> list = new ArrayList<>();
-        int i = 0;
-        while (i < data.length) {
-            int tagByte = data[i] & 0xFF;
-            int tagLength = ((tagByte & 0x1F) == 0x1F) ? 2 : 1;
-            if (i + tagLength > data.length) break;
-            int tag = tagByte;
-            if (tagLength == 2) tag = (tagByte << 8) | (data[i + 1] & 0xFF);
-            i += tagLength;
-            if (i >= data.length) break;
-
-            int length = data[i] & 0xFF;
-            i += 1;
-            if ((length & 0x80) != 0) {
-                int count = length & 0x7F;
-                if (count == 0 || count > 3 || i + count > data.length) break;
-                length = 0;
-                for (int n = 0; n < count; n += 1) {
-                    length = (length << 8) | (data[i] & 0xFF);
-                    i += 1;
-                }
-            }
-            if (length < 0 || i + length > data.length) break;
-
-            byte[] value = Arrays.copyOfRange(data, i, i + length);
-            i += length;
-            boolean constructed = (tag & 0x20) != 0;
-            list.add(new Tlv(tag, value, constructed ? parseTlv(value) : null));
-        }
-        return list;
-    }
-
-    private static void findTag(List<Tlv> list, int tag, List<byte[]> out) {
-        if (list == null) return;
-        for (Tlv tlv : list) {
-            if (tlv.tag == tag) out.add(tlv.value);
-            if (tlv.children != null && !tlv.children.isEmpty()) findTag(tlv.children, tag, out);
         }
     }
 
@@ -630,48 +432,6 @@ public class CardReaderPlugin extends Plugin {
     private static String hex(byte[] data) {
         StringBuilder sb = new StringBuilder(data.length * 2);
         for (byte b : data) sb.append(String.format("%02X", b));
-        return sb.toString();
-    }
-
-    private static byte[] hexToBytes(String hex) {
-        int length = hex.length() / 2;
-        byte[] out = new byte[length];
-        for (int i = 0; i < length; i += 1) {
-            out[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
-        }
-        return out;
-    }
-
-    /** Turns packed BCD into digits, stopping at padding. */
-    private static String numeric(byte[] data) {
-        StringBuilder sb = new StringBuilder();
-        for (byte b : data) {
-            int hi = (b >> 4) & 0x0F;
-            int lo = b & 0x0F;
-            if (hi == 0x0F) break; // padding
-            if (hi == 0x0D) {
-                sb.append('D');
-            } else if (hi <= 9) {
-                sb.append((char) ('0' + hi));
-            }
-            if (lo == 0x0F) break;
-            if (lo == 0x0D) {
-                sb.append('D');
-            } else if (lo <= 9) {
-                sb.append((char) ('0' + lo));
-            }
-        }
-        return sb.toString();
-    }
-
-    private static String bcdDigits(byte[] data) {
-        StringBuilder sb = new StringBuilder();
-        for (byte b : data) {
-            int hi = (b >> 4) & 0x0F;
-            int lo = b & 0x0F;
-            if (hi <= 9) sb.append((char) ('0' + hi));
-            if (lo <= 9) sb.append((char) ('0' + lo));
-        }
         return sb.toString();
     }
 }

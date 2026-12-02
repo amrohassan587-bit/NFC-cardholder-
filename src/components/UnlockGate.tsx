@@ -70,10 +70,12 @@ export function UnlockGate({
     void run('auto')
   }, [autoPrompt, run])
 
-  // With no biometrics enrolled the PIN is the only option, so lead with it.
+  // Always ask the native layer for the biometric prompt first: if the phone
+  // turns out to have no usable fingerprint/face it opens the PIN page itself.
+  // Choosing "credential" here was why paying only ever showed the PIN.
   const biometricOnly = info?.biometric !== false
   const label = biometricOnly ? biometricLabel(info) : 'device PIN'
-  const primaryMode: UnlockMode = biometricOnly ? 'auto' : 'credential'
+  const primaryMode: UnlockMode = 'auto'
 
   return (
     <div className="unlock-gate">

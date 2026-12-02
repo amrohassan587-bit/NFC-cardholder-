@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NfcPlugin.class);
         registerPlugin(BiometricPlugin.class);
         registerPlugin(SecureVaultPlugin.class);
+        registerPlugin(CardScanPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

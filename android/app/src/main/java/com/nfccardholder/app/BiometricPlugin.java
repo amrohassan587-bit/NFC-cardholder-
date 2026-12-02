@@ -51,7 +51,12 @@ public class BiometricPlugin extends Plugin {
     }
 
     private boolean biometricEnrolled() {
-        return canAuthenticate(BIOMETRIC_ONLY) == BiometricManager.BIOMETRIC_SUCCESS;
+        // Either class counts: BIOMETRIC_WEAK covers face unlock on phones where
+        // the face is not Class 3, and STRONG covers it where it is.
+        return canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                        == BiometricManager.BIOMETRIC_SUCCESS
+                || canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                        == BiometricManager.BIOMETRIC_SUCCESS;
     }
 
     private boolean deviceCredentialSet() {
@@ -138,6 +143,8 @@ public class BiometricPlugin extends Plugin {
             }
             if (biometricOk) {
                 boolean allowPinFallback = fallbackToCredential && credentialOk;
+                // Always try the fingerprint/face prompt first, even when the phone
+                // reports a PIN: a credential page must never be the first screen.
                 showPrompt(activity, call, reason, BIOMETRIC_ONLY, allowPinFallback,
                         allowPinFallback ? () -> showCredentialFallback(activity, call) : null);
                 return;
@@ -176,10 +183,13 @@ public class BiometricPlugin extends Plugin {
                     public void onAuthenticationError(int errorCode, CharSequence errString) {
                         Log.w(TAG, "onAuthenticationError code=" + errorCode + " msg=" + errString);
                         if (!settled.compareAndSet(false, true)) return;
-                        boolean dismissed = errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
-                                || errorCode == BiometricPrompt.ERROR_USER_CANCELED
-                                || errorCode == BiometricPrompt.ERROR_CANCELED;
-                        if (fallback != null && dismissed) {
+                        boolean wantsPin = errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                                || errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS
+                                || errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT
+                                || errorCode == BiometricPrompt.ERROR_HW_UNAVAILABLE;
+                        // Only an explicit "Use PIN" (or a phone that turns out to have
+                        // no usable biometric) may open the credential page.
+                        if (fallback != null && wantsPin) {
                             fallback.run();
                             return;
                         }

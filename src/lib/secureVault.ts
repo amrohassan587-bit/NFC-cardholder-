@@ -16,6 +16,7 @@ interface SecureVaultPlugin {
   }>
   save(options: { value: string; reason?: string; merge?: boolean }): Promise<{ ok: boolean; error?: string }>
   load(options: { reason?: string }): Promise<{ ok: boolean; value?: string; empty?: boolean; error?: string }>
+  forget(options: { ids: string[] }): Promise<{ ok: boolean }>
   clear(): Promise<{ ok: boolean }>
 }
 
@@ -94,6 +95,21 @@ export async function readCardDetails(reason: string): Promise<Record<string, Ca
     return out
   } catch {
     return null
+  }
+}
+
+/**
+ * Erases the encrypted number and CVV of cards that were removed from the wallet.
+ *
+ * Deleting ciphertext never needs the Keystore key, so this is silent: no
+ * fingerprint or PIN prompt when a card is removed.
+ */
+export async function forgetCardSecrets(ids: string[]): Promise<void> {
+  if (!vaultSupported() || ids.length === 0) return
+  try {
+    await NativeVault.forget({ ids })
+  } catch {
+    /* best effort: the next vault write drops queued deletions */
   }
 }
 

@@ -3,6 +3,7 @@ import { syncStatusBar } from './native'
 import { detectBrand, last4 } from './cards'
 import {
   clearCardVault,
+  forgetCardSecrets,
   readCardDetails,
   sealCardDetails,
   vaultStatus,
@@ -462,6 +463,9 @@ export function useWallet(): WalletApi {
   }, [sealNow, pushNotification])
 
   const removeCard = useCallback((id: string) => {
+    // Drop the encrypted number and CVV too, so the vault does not keep secrets
+    // for a card that is no longer in the wallet.
+    void forgetCardSecrets([id])
     setState((prev) => {
       const cards = prev.cards.filter((card) => card.id !== id)
       return {

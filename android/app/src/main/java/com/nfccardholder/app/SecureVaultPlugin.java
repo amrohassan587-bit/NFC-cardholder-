@@ -14,16 +14,22 @@ import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.FragmentActivity;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONObject;
+
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
-import java.security.SecureRandom;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Set;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -36,9 +42,11 @@ import javax.crypto.spec.GCMParameterSpec;
  * The AES key is generated inside the Android Keystore and never leaves it. The
  * key is created with {@code setUserAuthenticationRequired(true)}, so the phone
  * refuses to encrypt or decrypt with it until the user has just confirmed their
- * identity (fingerprint, face or, on devices without biometrics, the device
- * PIN). Ciphertext is kept in private SharedPreferences; the plaintext only
- * ever exists in the app's memory.
+ * identity (fingerprint, face or the device PIN).
+ *
+ * Each card is encrypted into its own SharedPreferences entry, so deleting a
+ * card only has to drop that entry: the ciphertext disappears immediately
+ * without the key and without asking for a fingerprint.
  *
  * The authentication window is short (30 s) so a reveal or a save is always a
  * fresh confirmation rather than a one-off unlock for the whole session.
@@ -50,7 +58,11 @@ public class SecureVaultPlugin extends Plugin {
     private static final String KEY_ALIAS = "nfc_cardholder_card_vault_v1";
     private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
     private static final String PREFS_NAME = "nfc_cardholder_vault";
+    /** Legacy single-blob payload, migrated to per-card entries on first use. */
     private static final String PREF_PAYLOAD = "payload";
+    private static final String PREF_CARD_PREFIX = "card:";
+    /** Card ids removed while only the legacy blob existed; stripped on migration. */
+    private static final String PREF_PENDING = "pending_delete";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int GCM_TAG_BITS = 128;
     private static final int AUTH_WINDOW_SECONDS = 30;
@@ -59,9 +71,29 @@ public class SecureVaultPlugin extends Plugin {
         return getContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
     }
 
+    private Set<String> cardIds() {
+        Set<String> ids = new HashSet<>();
+        for (String key : prefs().getAll().keySet()) {
+            if (key.startsWith(PREF_CARD_PREFIX)) {
+                ids.add(key.substring(PREF_CARD_PREFIX.length()));
+            }
+        }
+        return ids;
+    }
+
+    private Set<String> pendingDeletes() {
+        try {
+            Set<String> stored = prefs().getStringSet(PREF_PENDING, Collections.emptySet());
+            return stored == null ? new HashSet<>() : new HashSet<>(stored);
+        } catch (Exception e) {
+            return new HashSet<>();
+        }
+    }
+
     private boolean hasPayload() {
-        String value = prefs().getString(PREF_PAYLOAD, null);
-        return value != null && !value.isEmpty();
+        if (!cardIds().isEmpty()) return true;
+        String legacy = prefs().getString(PREF_PAYLOAD, null);
+        return legacy != null && !legacy.isEmpty();
     }
 
     /** Creates (or loads) the Keystore key. The key material never leaves the phone. */
@@ -128,6 +160,7 @@ public class SecureVaultPlugin extends Plugin {
         }
     }
 
+    /** The Keystore only accepts Class 3 biometrics, so strong is what matters here. */
     private boolean biometricReady() {
         return canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 == BiometricManager.BIOMETRIC_SUCCESS;
@@ -144,7 +177,7 @@ public class SecureVaultPlugin extends Plugin {
         call.resolve(ret);
     }
 
-    /** Encrypts {"version":1,"cards":{...}} with the Keystore key and stores it. */
+    /** Encrypts {"version":1,"cards":{"<id>":{"number","cvv"}}} with the Keystore key. */
     @PluginMethod
     public void save(final PluginCall call) {
         final String value = call.getString("value", null);
@@ -161,12 +194,30 @@ public class SecureVaultPlugin extends Plugin {
         }
         activity.runOnUiThread(() -> authenticate(activity, reason, call, () -> {
             SecretKey key = ensureKey();
-            String toStore = merge ? mergePayload(key, value) : value;
-            byte[] payload = encrypt(key, toStore);
-            prefs().edit()
-                    .putString(PREF_PAYLOAD, Base64.encodeToString(payload, Base64.NO_WRAP))
-                    .apply();
-            Log.d(TAG, "save: encrypted " + payload.length + " bytes (merged=" + merge + ")");
+            migrateLegacy(key);
+            JSONObject incoming = new JSONObject(value);
+            JSONObject cards = incoming.optJSONObject("cards");
+            if (cards == null) cards = new JSONObject();
+
+            Set<String> pending = pendingDeletes();
+            SharedPreferences.Editor editor = prefs().edit();
+            for (String id : cardIds()) {
+                // A merge keeps entries for cards that are locked right now; a full
+                // save replaces everything. Both honour queued deletions.
+                if (!merge || pending.contains(id)) editor.remove(PREF_CARD_PREFIX + id);
+            }
+            Iterator<String> it = cards.keys();
+            while (it.hasNext()) {
+                String id = it.next();
+                if (pending.contains(id)) continue;
+                JSONObject secret = cards.optJSONObject(id);
+                if (secret == null) continue;
+                byte[] payload = encrypt(key, secret.toString());
+                editor.putString(PREF_CARD_PREFIX + id, Base64.encodeToString(payload, Base64.NO_WRAP));
+            }
+            editor.remove(PREF_PENDING);
+            editor.apply();
+            Log.d(TAG, "save: encrypted " + cards.length() + " card(s) (merged=" + merge + ")");
             JSObject ret = new JSObject();
             ret.put("ok", true);
             call.resolve(ret);
@@ -178,11 +229,7 @@ public class SecureVaultPlugin extends Plugin {
     public void load(final PluginCall call) {
         final String reason = call.getString("reason", "Unlock your card details");
         if (!hasPayload()) {
-            JSObject ret = new JSObject();
-            ret.put("ok", true);
-            ret.put("value", "");
-            ret.put("empty", true);
-            call.resolve(ret);
+            resolveEmpty(call);
             return;
         }
         final FragmentActivity activity = (FragmentActivity) getActivity();
@@ -191,30 +238,69 @@ public class SecureVaultPlugin extends Plugin {
             return;
         }
         activity.runOnUiThread(() -> authenticate(activity, reason, call, () -> {
-            String stored = prefs().getString(PREF_PAYLOAD, null);
-            if (stored == null) {
-                JSObject ret = new JSObject();
-                ret.put("ok", true);
-                ret.put("value", "");
-                ret.put("empty", true);
-                call.resolve(ret);
-                return;
-            }
             SecretKey key = ensureKey();
-            String plain = decrypt(key, Base64.decode(stored, Base64.NO_WRAP));
+            migrateLegacy(key);
+            JSONObject cards = new JSONObject();
+            for (String id : cardIds()) {
+                String stored = prefs().getString(PREF_CARD_PREFIX + id, null);
+                if (stored == null) continue;
+                try {
+                    cards.put(id, new JSONObject(decrypt(key, Base64.decode(stored, Base64.NO_WRAP))));
+                } catch (Exception e) {
+                    Log.w(TAG, "load: could not decrypt card " + id, e);
+                }
+            }
+            JSONObject out = new JSONObject();
+            out.put("version", 1);
+            out.put("cards", cards);
             JSObject ret = new JSObject();
             ret.put("ok", true);
-            ret.put("value", plain);
-            ret.put("empty", false);
-            Log.d(TAG, "load: decrypted " + plain.length() + " chars");
+            ret.put("value", out.toString());
+            ret.put("empty", cards.length() == 0);
+            Log.d(TAG, "load: decrypted " + cards.length() + " card(s)");
             call.resolve(ret);
         }));
+    }
+
+    /**
+     * Deletes the encrypted number and CVV of removed cards.
+     *
+     * No fingerprint is needed: this only drops ciphertext entries, it never
+     * touches the key. A leftover legacy blob is handled by queueing the ids so
+     * the next authenticated save/load strips them during migration.
+     */
+    @PluginMethod
+    public void forget(PluginCall call) {
+        JSArray ids = call.getArray("ids");
+        if (ids == null) {
+            fail(call, "BAD_INPUT");
+            return;
+        }
+        SharedPreferences.Editor editor = prefs().edit();
+        Set<String> pending = pendingDeletes();
+        boolean legacy = prefs().getString(PREF_PAYLOAD, null) != null;
+        int removed = 0;
+        for (int i = 0; i < ids.length(); i += 1) {
+            String id = ids.optString(i, null);
+            if (id == null || id.isEmpty()) continue;
+            editor.remove(PREF_CARD_PREFIX + id);
+            if (legacy) pending.add(id);
+            removed += 1;
+        }
+        if (!pending.isEmpty()) editor.putStringSet(PREF_PENDING, pending);
+        editor.apply();
+        Log.d(TAG, "forget: removed ciphertext for " + removed + " card(s)");
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        call.resolve(ret);
     }
 
     @PluginMethod
     public void clear(PluginCall call) {
         try {
-            prefs().edit().remove(PREF_PAYLOAD).apply();
+            SharedPreferences.Editor editor = prefs().edit();
+            for (String key : prefs().getAll().keySet()) editor.remove(key);
+            editor.apply();
             KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
             keyStore.load(null);
             if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS);
@@ -235,17 +321,16 @@ public class SecureVaultPlugin extends Plugin {
         void run() throws Exception;
     }
 
-    private interface CredentialAction {
-        void run(String reason);
-    }
-
     /**
-     * Shows the biometric prompt and runs {@code action} only on success. On
-     * Android 10 and older there is no combined biometric + PIN prompt, so the
-     * negative button asks for the device PIN explicitly instead.
+     * Shows the biometric prompt first and runs {@code action} only on success.
+     *
+     * The device credential is deliberately kept out of the first prompt: on many
+     * phones a prompt that allows "biometric OR device credential" opens on the
+     * PIN page, which makes fingerprint/face look broken. Instead the PIN is the
+     * explicit "Use PIN" button (and the only prompt when no strong biometric is
+     * enrolled).
      */
     private void authenticate(FragmentActivity activity, String reason, PluginCall call, VaultAction action) {
-        boolean isR = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
         boolean biometric = biometricReady();
         boolean credential = deviceSecure();
 
@@ -253,16 +338,10 @@ public class SecureVaultPlugin extends Plugin {
             fail(call, "NO_AUTHENTICATION");
             return;
         }
-
-        if (!biometric && credential) {
+        if (!biometric) {
             showCredentialPrompt(activity, reason, call, action);
             return;
         }
-
-        int authenticators = isR
-                ? (BiometricManager.Authenticators.BIOMETRIC_STRONG
-                        | BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-                : BiometricManager.Authenticators.BIOMETRIC_WEAK;
 
         BiometricPrompt prompt = new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                 new BiometricPrompt.AuthenticationCallback() {
@@ -280,8 +359,10 @@ public class SecureVaultPlugin extends Plugin {
                     public void onAuthenticationError(int errorCode, CharSequence errString) {
                         Log.w(TAG, "auth error code=" + errorCode + " msg=" + errString);
                         boolean wantsPin = errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
-                                || errorCode == BiometricPrompt.ERROR_USER_CANCELED;
-                        if (wantsPin && credential && !isR) {
+                                || errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS
+                                || errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT
+                                || errorCode == BiometricPrompt.ERROR_HW_UNAVAILABLE;
+                        if (wantsPin && credential) {
                             showCredentialPrompt(activity, reason, call, action);
                             return;
                         }
@@ -303,18 +384,19 @@ public class SecureVaultPlugin extends Plugin {
         BiometricPrompt.PromptInfo.Builder info = new BiometricPrompt.PromptInfo.Builder()
                 .setTitle(reason)
                 .setSubtitle("Your card details are encrypted on this phone")
-                .setAllowedAuthenticators(authenticators);
-        if (!isR) info.setNegativeButtonText("Use PIN");
+                .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setNegativeButtonText(credential ? "Use PIN" : "Cancel");
 
         try {
             prompt.authenticate(info.build());
         } catch (Exception e) {
             Log.e(TAG, "could not show biometric prompt", e);
-            fail(call, "PROMPT_FAILED");
+            if (credential) showCredentialPrompt(activity, reason, call, action);
+            else fail(call, "PROMPT_FAILED");
         }
     }
 
-    /** PIN-only path for phones without an enrolled fingerprint or face. */
+    /** PIN / pattern / password path (explicit fallback, or no strong biometric). */
     private void showCredentialPrompt(FragmentActivity activity, String reason, PluginCall call, VaultAction action) {
         BiometricPrompt prompt = new BiometricPrompt(activity, ContextCompat.getMainExecutor(activity),
                 new BiometricPrompt.AuthenticationCallback() {
@@ -339,8 +421,12 @@ public class SecureVaultPlugin extends Plugin {
             BiometricPrompt.PromptInfo.Builder info = new BiometricPrompt.PromptInfo.Builder()
                     .setTitle(reason)
                     .setSubtitle("Confirm with your PIN, pattern or password");
-            // Device-credential-only prompts are the API 23-29 fallback.
-            info.setDeviceCredentialAllowed(true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                info.setAllowedAuthenticators(BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            } else {
+                // Device-credential-only prompts are the API 23-29 fallback.
+                info.setDeviceCredentialAllowed(true);
+            }
             prompt.authenticate(info.build());
         } catch (Exception e) {
             Log.e(TAG, "could not show device-credential prompt", e);
@@ -349,29 +435,34 @@ public class SecureVaultPlugin extends Plugin {
     }
 
     /**
-     * Overlays the incoming card entries on top of the stored ones, so saving one
-     * new card never drops the details of cards that are currently locked.
+     * Moves the old single-blob payload into one encrypted entry per card.
+     * Runs after successful authentication, because reading the blob needs the key.
      */
-    private String mergePayload(SecretKey key, String incoming) throws Exception {
+    private void migrateLegacy(SecretKey key) {
         String stored = prefs().getString(PREF_PAYLOAD, null);
-        if (stored == null) return incoming;
+        if (stored == null) return;
         try {
-            org.json.JSONObject existing = new org.json.JSONObject(
-                    decrypt(key, Base64.decode(stored, Base64.NO_WRAP)));
-            org.json.JSONObject next = new org.json.JSONObject(incoming);
-            org.json.JSONObject existingCards = existing.optJSONObject("cards");
-            org.json.JSONObject nextCards = next.optJSONObject("cards");
-            if (existingCards == null || nextCards == null) return incoming;
-            java.util.Iterator<String> keys = existingCards.keys();
-            while (keys.hasNext()) {
-                String id = keys.next();
-                if (!nextCards.has(id)) nextCards.put(id, existingCards.get(id));
+            JSONObject legacy = new JSONObject(decrypt(key, Base64.decode(stored, Base64.NO_WRAP)));
+            JSONObject cards = legacy.optJSONObject("cards");
+            Set<String> pending = pendingDeletes();
+            SharedPreferences.Editor editor = prefs().edit();
+            if (cards != null) {
+                Iterator<String> it = cards.keys();
+                while (it.hasNext()) {
+                    String id = it.next();
+                    if (pending.contains(id)) continue;
+                    JSONObject secret = cards.optJSONObject(id);
+                    if (secret == null) continue;
+                    byte[] payload = encrypt(key, secret.toString());
+                    editor.putString(PREF_CARD_PREFIX + id, Base64.encodeToString(payload, Base64.NO_WRAP));
+                }
             }
-            next.put("cards", nextCards);
-            return next.toString();
+            editor.remove(PREF_PAYLOAD);
+            editor.remove(PREF_PENDING);
+            editor.apply();
+            Log.d(TAG, "migrateLegacy: split vault payload into per-card entries");
         } catch (Exception e) {
-            Log.w(TAG, "mergePayload: could not read the stored vault, replacing it", e);
-            return incoming;
+            Log.w(TAG, "migrateLegacy: could not read the old vault payload", e);
         }
     }
 
@@ -400,6 +491,14 @@ public class SecureVaultPlugin extends Plugin {
         Cipher cipher = Cipher.getInstance(TRANSFORMATION);
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
         return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
+    }
+
+    private void resolveEmpty(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("ok", true);
+        ret.put("value", "");
+        ret.put("empty", true);
+        call.resolve(ret);
     }
 
     private void fail(PluginCall call, String error) {

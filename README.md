@@ -10,20 +10,20 @@ shipped as an installable **Android APK** as well as a normal website.
 
 ## Try it
 
-**Android APK v1.8.0 (no build tools needed):**
+**Android APK v1.9.0 (no build tools needed):**
 
-[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.8.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.8.0-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.9.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.9.0-debug.apk)
 
 Download link:
-**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.8.0-debug.apk**
+**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.9.0-debug.apk**
 
-5.1 MB · Android 5.1+ (minSdk 22, targetSdk 34)
+6.3 MB · Android 5.1+ (minSdk 22, targetSdk 34)
 
 > Use the download link above, not GitHub's file page. GitHub's raw URL serves the APK as a
 > generic binary (`application/octet-stream`) and some phone browsers open a blank tab instead
 > of saving it; the CDN link is sent as `application/vnd.android.package-archive`, so the
 > browser downloads it as a file. The APK in the repo is
-> `apk/nfc-cardholder-1.8.0-debug.apk` — if a link ever fails, open that file on GitHub and
+> `apk/nfc-cardholder-1.9.0-debug.apk` — if a link ever fails, open that file on GitHub and
 > press **Download raw file**.
 
 To install: open the link on your phone, download the file, then tap it. Android will ask you
@@ -61,11 +61,15 @@ npm run dev      # http://localhost:3000
 - Swipeable card carousel with dot indicators and animated card faces
 - Add a card with live formatting, brand detection (Visa, Mastercard, Amex, Discover),
   Luhn check and expiry validation
+- **Scan a card with the camera**: the phone photographs the front of the card, reads it with
+  ML Kit, and fills in the number, expiry and name on the card (the CVV is never printed on
+  the card, so you type it in). The photo is deleted as soon as it has been read.
 - Six card themes (Obsidian, Azure, Mint, Ember, Violet, Gold) picked when adding a card
 - Card details sheet: masked number, holder, expiry, CVV reveal, monthly spend and
   transaction count for that card
 - Freeze / unfreeze a card — a frozen card cannot start a payment
-- Set a default card, or remove a card (its transactions go with it)
+- Set a default card, or remove a card (its transactions and its encrypted number/CVV in the
+  vault go with it)
 - Nickname each card ("Everyday", "Travel", …)
 
 **Paying**
@@ -100,8 +104,11 @@ npm run dev      # http://localhost:3000
 Wallet state lives in `localStorage` under `nfc-cardholder.v1`, but **card numbers and CVVs
 are not stored there**: they are AES-GCM encrypted with a key that never leaves the Android
 Keystore, and only the brand and last four digits stay in local storage. Reading them back
-requires a fingerprint, face or PIN prompt. There is no account, no server and no network
-calls. The first launch seeds two demo cards, two passes and six transactions.
+requires a fingerprint, face or PIN prompt. The prompt always asks for the fingerprint or
+face first and offers the PIN only from the `Use PIN` button. Each card's ciphertext is kept
+in its own entry, so removing a card deletes its encrypted number and CVV immediately, with
+no prompt. There is no account, no server and no network calls. The first launch seeds two
+demo cards, two passes and six transactions.
 
 **Native Android behaviour (APK)**
 
@@ -139,7 +146,8 @@ calls. The first launch seeds two demo cards, two passes and six transactions.
 │   ├── nfc-cardholder-1.5.0-debug.apk   previous debug APK
 │   ├── nfc-cardholder-1.6.0-debug.apk   previous debug APK
 │   ├── nfc-cardholder-1.7.0-debug.apk   previous debug APK
-│   └── nfc-cardholder-1.8.0-debug.apk   prebuilt debug APK (Keystore-encrypted card vault)
+│   ├── nfc-cardholder-1.8.0-debug.apk   previous debug APK
+│   └── nfc-cardholder-1.9.0-debug.apk   prebuilt debug APK (camera scan, vault cleanup)
 ├── android/                             Capacitor Android project (Gradle)
 ├── docs/
 │   ├── icon-1024.png                    app icon source
@@ -172,6 +180,7 @@ calls. The first launch seeds two demo cards, two passes and six transactions.
 │       ├── cards.ts                     card formatting, validation, themes, currency
 │       ├── native.ts                    Android back button stack, status bar theming
 │       ├── biometric.ts                 fingerprint / face / PIN unlock helpers
+│       ├── cardScan.ts                  camera card scanner bridge (CameraX + ML Kit)
 │       ├── nfc.ts                       reader-mode NFC listener, diagnostics, Web NFC fallback
 │       ├── secureVault.ts               Keystore-encrypted card details bridge
 │       ├── store.ts                     wallet state, persistence and seed data
@@ -190,7 +199,7 @@ calls. The first launch seeds two demo cards, two passes and six transactions.
 | `npm run build` | Type-check (`tsc --noEmit`) and build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run android:sync` | Build the web bundle and copy it into the Android project |
-| `npm run android:apk` | Assemble a debug APK with Gradle (v1.8.0, versionCode 12) |
+| `npm run android:apk` | Assemble a debug APK with Gradle (v1.9.0, versionCode 13) |
 
 ## Building the APK
 
@@ -244,8 +253,21 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   `BiometricPrompt` (fingerprint / face; device PIN where no biometric is enrolled) and the
   decryption window is only 30 seconds. Local storage keeps just the brand and last four
   digits (`nfc-cardholder.vault.v1` marks that the rest is sealed), and **Delete all data**
-  removes both the ciphertext and the Keystore key. The existing plain-text cards are moved
-  into the vault automatically on the first launch after updating.
+  removes both the ciphertext and the Keystore key. Each card is encrypted into its own
+  vault entry, and `removeCard` calls the plugin's `forget` method, so **removing a card
+  deletes its encrypted number and CVV straight away** — deleting ciphertext needs no key,
+  so that happens without a prompt. A queued-deletion list covers vaults written by the old
+  single-blob format. The existing plain-text cards are moved into the vault automatically
+  on the first launch after updating.
+- A fourth plugin (`CardScanPlugin.java`) opens a **CameraX** preview, captures a still and
+  runs **ML Kit text recognition** on-device, then returns the Luhn-valid card number, expiry
+  and holder name to the add-card form; the capture is written to the app cache only for the
+  moment it is read and deleted immediately. It requests the `CAMERA` runtime permission,
+  and the manifest declares camera as optional so other devices still install the app.
+- The fingerprint / face prompt is now **biometric-only on the first screen** in both plugins:
+  a combined "biometric OR device credential" prompt is what some phones open directly on the
+  PIN page, so the PIN is only reached through the `Use PIN` button (or automatically when the
+  phone reports no usable biometric).
 
 ## Limitations
 
@@ -267,7 +289,12 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   and reports that they were not encrypted.
 - "Ask before paying" in Settings gates tap-to-pay behind the phone's own prompt: fingerprint or face unlock first, with the device PIN available from the `Use PIN` button. On the web build it is a no-op pass-through. The wallet auto-lock uses the same prompt.
 - The APK is debug-signed and not Play-Store ready; release builds need your own keystore.
+- **Camera scanning** uses the Play Services ML Kit text recogniser, so the OCR model is
+  downloaded by Google Play services the first time you scan (the APK stays small). Phones
+  without Play services can still add a card by typing it in. Scanning reads the printed
+  number, expiry and name; the CVV is embossed nowhere on the card and is always typed.
 - Not tested on a physical Android device: the APK was compiled, signed and inspected here,
   but there is no emulator or phone in the build environment. The back-button, status-bar,
-  keyboard and (new in 1.2.0) native NFC behaviour is wired through standard Capacitor /
-  Android APIs and builds cleanly, but has not been exercised on a real device or NFC tag.
+  keyboard, native NFC, biometric prompt, camera scan and vault behaviour are wired through
+  standard Capacitor / Android APIs and build cleanly, but have not been exercised on a real
+  device, camera, NFC tag or fingerprint sensor.

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { cardScanSupported, scanCard, scanErrorMessage } from '../lib/cardScan'
 import { detectBrand, brandName, digitsOnly, expiryValid, formatExpiryInput, groupNumber, luhnValid } from '../lib/cards'
 import type { ThemeKey, WalletCard } from '../lib/types'
 import { BrandMark, ThemePicker } from './CardFace'
@@ -18,6 +19,8 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
   const [cvv, setCvv] = useState('')
   const [theme, setTheme] = useState<ThemeKey>('google')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const [scanning, setScanning] = useState(false)
+  const [scanNote, setScanNote] = useState<string | null>(null)
 
   const digits = digitsOnly(number)
   const brand = detectBrand(digits)
@@ -43,6 +46,43 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
     onClose()
   }
 
+  // Camera scan: fill whatever the phone could read, then let the user check it.
+  const scan = async () => {
+    setScanNote(null)
+    if (!cardScanSupported()) {
+      setScanNote('Camera scanning works in the Android app.')
+      return
+    }
+    setScanning(true)
+    const result = await scanCard()
+    setScanning(false)
+    if (!result.ok) {
+      const message = scanErrorMessage(result.error)
+      if (message) setScanNote(message)
+      return
+    }
+    const seen: string[] = []
+    if (result.number) {
+      setNumber(digitsOnly(result.number).slice(0, 19))
+      seen.push('number')
+    }
+    if (result.expiry) {
+      setExpiry(formatExpiryInput(result.expiry))
+      seen.push('expiry')
+    }
+    if (result.holder) setHolder(result.holder)
+    if (result.number) {
+      setErrors((prev) => { const next = { ...prev }; delete next.number; return next })
+      setScanNote('Card details filled in — check them and add the 3-digit CVV.')
+    } else {
+      setScanNote(
+        seen.length > 0
+          ? 'Found the expiry but not the number — type the number in below.'
+          : 'Could not read the card. Try again with the front of the card filling the frame.',
+      )
+    }
+  }
+
   const fillDemo = () => {
     setNumber('4242 4242 4242 4242')
     setExpiry('08/29')
@@ -55,6 +95,18 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
   return (
     <Sheet title="Add a card" onClose={onClose}>
       <form className="form" onSubmit={submit} noValidate>
+        <div className="field">
+          <button
+            className="secondary-btn"
+            type="button"
+            onClick={() => void scan()}
+            disabled={scanning}
+          >
+            {scanning ? 'Scanning…' : 'Scan card with camera'}
+          </button>
+          {scanNote && <span className="hint">{scanNote}</span>}
+        </div>
+
         <div className="field">
           <label className="label" htmlFor="card-number">
             Card number

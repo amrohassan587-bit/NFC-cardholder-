@@ -12,10 +12,10 @@ shipped as an installable **Android APK** as well as a normal website.
 
 **Android APK v1.13.0 (no build tools needed):**
 
-[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.13.3%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@de1596d/apk/nfc-cardholder-1.13.3-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.13.4%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@de1596d/apk/nfc-cardholder-1.13.4-debug.apk)
 
 Download link:
-**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@de1596d/apk/nfc-cardholder-1.13.3-debug.apk**
+**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@de1596d/apk/nfc-cardholder-1.13.4-debug.apk**
 
 6.6 MB · Android 5.1+ (minSdk 22, targetSdk 34)
 
@@ -23,7 +23,7 @@ Download link:
 > generic binary (`application/octet-stream`) and some phone browsers open a blank tab instead
 > of saving it; the CDN link is sent as `application/vnd.android.package-archive`, so the
 > browser downloads it as a file. The APK in the repo is
-> `apk/nfc-cardholder-1.13.3-debug.apk` — if a link ever fails, open that file on GitHub and
+> `apk/nfc-cardholder-1.13.4-debug.apk` — if a link ever fails, open that file on GitHub and
 > press **Download raw file**.
 
 To install: open the link on your phone, download the file, then tap it. Android will ask you
@@ -191,7 +191,7 @@ recovered by you or by anyone else.
 │   ├── nfc-cardholder-1.10.0-debug.apk  previous debug APK
 │   ├── nfc-cardholder-1.11.0-debug.apk  previous debug APK
 │   ├── nfc-cardholder-1.12.0-debug.apk  previous debug APK
-│   └── nfc-cardholder-1.13.3-debug.apk  prebuilt debug APK (NFC card reading)
+│   └── nfc-cardholder-1.13.4-debug.apk  prebuilt debug APK (NFC card reading)
 ├── android/                             Capacitor Android project (Gradle)
 ├── docs/
 │   ├── icon-1024.png                    app icon source

@@ -35,11 +35,14 @@ public class BiometricPlugin extends Plugin {
 
     private static final boolean IS_R_OR_ABOVE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
 
-    private static final int BIOMETRIC_ONLY = BiometricManager.Authenticators.BIOMETRIC_WEAK;
+    // Accept both strong (Class 3) and weak (Class 2) biometrics, so face unlock
+    // is offered on phones that only register it as a weak authenticator.
+    private static final int BIOMETRIC_ALL = BiometricManager.Authenticators.BIOMETRIC_STRONG
+            | BiometricManager.Authenticators.BIOMETRIC_WEAK;
+    private static final int BIOMETRIC_ONLY = BIOMETRIC_ALL;
     private static final int CREDENTIAL_ONLY = IS_R_OR_ABOVE
             ? BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            : (BiometricManager.Authenticators.BIOMETRIC_WEAK
-                    | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            : (BIOMETRIC_ALL | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
 
     private int canAuthenticate(int authenticators) {
         try {
@@ -51,12 +54,7 @@ public class BiometricPlugin extends Plugin {
     }
 
     private boolean biometricEnrolled() {
-        // Either class counts: BIOMETRIC_WEAK covers face unlock on phones where
-        // the face is not Class 3, and STRONG covers it where it is.
-        return canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK)
-                        == BiometricManager.BIOMETRIC_SUCCESS
-                || canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                        == BiometricManager.BIOMETRIC_SUCCESS;
+        return canAuthenticate(BIOMETRIC_ALL) == BiometricManager.BIOMETRIC_SUCCESS;
     }
 
     private boolean deviceCredentialSet() {

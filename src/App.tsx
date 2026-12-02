@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from './lib/store'
 import { useBackButton } from './lib/native'
 import { currency, dueSoon, daysUntilDue, expirySoon } from './lib/cards'
+import { nativeNotify } from './lib/notifications'
 import { notify } from './lib/notifications'
 import type { Pass, WalletCard } from './lib/types'
 import { ToastProvider, useToast } from './components/Toast'
@@ -360,7 +361,8 @@ function WalletApp() {
           privacyMode={state.privacyMode}
           requireUnlock={state.requireUnlock}
           onClose={() => setTapCardId(null)}
-          onPaid={({ merchant, amount, category, method, receiptPhoto }) => {
+                      onPaid={({ merchant, amount, category, method, receiptPhoto }) => {
+            void nativeNotify('Payment approved', `${currency(amount, state.currency)} at ${merchant}`)
             wallet.addTransaction({
               cardId: tapCard.id,
               merchant,

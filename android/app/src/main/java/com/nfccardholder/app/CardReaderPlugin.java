@@ -151,7 +151,8 @@ public class CardReaderPlugin extends Plugin {
     }
 
     private void reject(PluginCall call, String error) {
-        settled = true;
+        // Do not touch `settled` here: a second call can be rejected while the
+        // first read is still waiting, and that read must resolve normally.
         JSObject result = new JSObject();
         result.put("ok", false);
         result.put("error", error);

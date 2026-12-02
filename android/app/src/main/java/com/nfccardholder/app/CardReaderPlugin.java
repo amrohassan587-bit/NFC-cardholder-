@@ -332,16 +332,16 @@ public class CardReaderPlugin extends Plugin {
             findTag(parseTlv(data(selectAid)), 0x9F38, pdols);
 
             byte[] gpo;
-                                if (pdols.isEmpty()) {
-                        gpo = apdu(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }), debug, transcript);
-                    } else {
+            if (pdols.isEmpty()) {
+                gpo = apdu(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }), debug, transcript);
+            } else {
                 byte[] pdolData = fillPdol(pdols.get(0));
                 byte[] commandData = new byte[2 + aid.length + pdolData.length];
                 commandData[0] = (byte) 0x83;
                 commandData[1] = (byte) (aid.length + pdolData.length);
                 System.arraycopy(aid, 0, commandData, 2, aid.length);
                 System.arraycopy(pdolData, 0, commandData, 2 + aid.length, pdolData.length);
-                                        gpo = apdu(iso, gpoCommand(commandData), debug, transcript);
+                gpo = apdu(iso, gpoCommand(commandData), debug, transcript);
             }
 
             boolean anyRecord = false;

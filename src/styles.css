@@ -1574,6 +1574,17 @@ button {
   font-weight: 500;
 }
 
+.nfc-transcript-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 4px 0 0;
+}
+
+.nfc-transcript-actions .text-btn {
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
 .nfc-transcript pre {
   margin: 8px 0 0;
   white-space: pre-wrap;

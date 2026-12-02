@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { cancelNfcCardRead, nfcCardReadSupported, nfcReadError, readCardWithNfc } from '../lib/cardRead'
+import { cancelNfcCardRead, nfcCardReadSupported, nfcReadError, readCardWithNfc, transcriptSummary } from '../lib/cardRead'
 import { cardScanSupported, scanCard, scanErrorMessage } from '../lib/cardScan'
 import {
   detectBrand,
@@ -237,7 +237,18 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
               {(nfcNote || scanNote) && <span className="hint">{nfcNote || scanNote}</span>}
               {transcript && transcript.length > 0 && (
                 <details className="nfc-transcript" open>
-                  <summary>Raw APDU log ({transcript.length} commands)</summary>
+                  <summary>Raw APDU log ({transcriptSummary(transcript)})</summary>
+                  <div className="nfc-transcript-actions">
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(transcript.join('\n\n'))
+                      }}
+                    >
+                      Copy log
+                    </button>
+                  </div>
                   <pre>{transcript.join('\n\n')}</pre>
                 </details>
               )}

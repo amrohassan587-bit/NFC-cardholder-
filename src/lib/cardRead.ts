@@ -29,6 +29,20 @@ export interface NfcCardRead {
   transcript?: string[]
 }
 
+/** One-line summary of a raw APDU transcript for quick triage. */
+export function transcriptSummary(transcript: string[]): string {
+  const sws = transcript.map((entry) => {
+    const lines = entry.split('\n')
+    const response = lines.length > 1 ? lines[lines.length - 1] : ''
+    const match = response.trim().match(/([0-9A-Fa-f]{4})\s*$/)
+    return match ? match[1].toUpperCase() : ''
+  })
+  const ok = sws.filter((s) => s === '9000').length
+  const bad = sws.filter((s) => s !== '' && s !== '9000').length
+  const tail = bad > 0 ? ` · ${bad} non-9000 (${sws.filter((s) => s !== '' && s !== '9000').join(', ')})` : ''
+  return `${transcript.length} command${transcript.length === 1 ? '' : 's'} · ${ok} OK${tail}`
+}
+
 interface CardReaderPlugin {
   readCard(options?: { debug?: boolean }): Promise<NfcCardRead>
   cancelRead(): Promise<void>

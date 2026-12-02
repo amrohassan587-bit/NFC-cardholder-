@@ -280,54 +280,57 @@ public class CardReaderPlugin extends Plugin {
                 findTag(parseTlv(data(ppseResponse)), 0x4F, aids);
                 if (aids.isEmpty()) return out;
 
-                byte[] aid = aids.get(0);
-                out.aid = hex(aid);
-                out.scheme = schemeForAid(out.aid);
-                out.paymentCard = !out.scheme.isEmpty();
+                // Try each application the card offers until one yields readable
+                // data. Some cards expose both a credit and a debit AID.
+                for (byte[] candidate : aids) {
+                    if (!out.number.isEmpty()) break;
+                    out.aid = hex(candidate);
+                    out.scheme = schemeForAid(out.aid);
+                    out.paymentCard = true;
+                    Log.d(TAG, "trying AID " + out.aid + " (" + out.scheme + ")");
 
-                byte[] selectAid = transceive(iso, selectByName(aid));
-                if (!isOk(selectAid)) return out;
+                    byte[] selectAid = transceiveQuietly(iso, selectByName(candidate));
+                    if (!isOk(selectAid)) continue;
 
-                List<byte[]> pdols = new ArrayList<>();
-                findTag(parseTlv(data(selectAid)), 0x9F38, pdols);
+                    List<byte[]> pdols = new ArrayList<>();
+                    findTag(parseTlv(data(selectAid)), 0x9F38, pdols);
 
-                byte[] gpo;
-                if (pdols.isEmpty()) {
-                    gpo = transceive(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }));
-                } else {
-                    byte[] pdolData = zeroPdol(pdols.get(0));
-                    byte[] commandData = new byte[2 + aid.length + pdolData.length];
-                    commandData[0] = (byte) 0x83;
-                    commandData[1] = (byte) aid.length;
-                    System.arraycopy(aid, 0, commandData, 2, aid.length);
-                    System.arraycopy(pdolData, 0, commandData, 2 + aid.length, pdolData.length);
-                    gpo = transceive(iso, gpoCommand(commandData));
-                }
-
-                if (isOk(gpo)) {
-                    List<byte[]> afls = new ArrayList<>();
-                    findTag(parseTlv(data(gpo)), 0x94, afls);
-                    if (!afls.isEmpty() && !readAfl(iso, afls.get(0), out)) {
-                        // The AFL was there but every record was protected.
-                        out.protectedNumber = out.paymentCard;
+                    byte[] gpo;
+                    if (pdols.isEmpty()) {
+                        gpo = transceiveQuietly(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }));
+                    } else {
+                        byte[] pdolData = fillPdol(pdols.get(0));
+                        byte[] commandData = new byte[2 + candidate.length + pdolData.length];
+                        commandData[0] = (byte) 0x83;
+                        commandData[1] = (byte) (candidate.length + pdolData.length);
+                        System.arraycopy(candidate, 0, commandData, 2, candidate.length);
+                        System.arraycopy(pdolData, 0, commandData, 2 + candidate.length, pdolData.length);
+                        gpo = transceiveQuietly(iso, gpoCommand(commandData));
                     }
-                } else {
-                    Log.d(TAG, "GPO rejected; falling back to record scan");
-                    out.protectedNumber = out.paymentCard;
-                }
 
-                if (out.number.isEmpty()) {
-                    // Some cards answer READ RECORD even without GPO, and some
-                    // domestic schemes use a flat record layout. Try a small
-                    // sweep; every failure is harmless.
-                    for (int sfi = 1; sfi <= 3 && out.number.isEmpty(); sfi += 1) {
-                        for (int record = 1; record <= 5 && out.number.isEmpty(); record += 1) {
-                            byte[] response = transceiveQuietly(iso, readRecord(record, sfi));
-                            if (isOk(response)) collect(parseTlv(data(response)), out);
+                    if (isOk(gpo)) {
+                        List<byte[]> afls = new ArrayList<>();
+                        findTag(parseTlv(data(gpo)), 0x94, afls);
+                        if (!afls.isEmpty()) {
+                            boolean any = readAfl(iso, afls.get(0), out);
+                            if (!any) out.protectedNumber = out.paymentCard;
+                        }
+                    } else {
+                        Log.d(TAG, "GPO rejected for " + out.aid);
+                    }
+
+                    if (out.number.isEmpty()) {
+                        for (int sfi = 1; sfi <= 3 && out.number.isEmpty(); sfi += 1) {
+                            for (int record = 1; record <= 5 && out.number.isEmpty(); record += 1) {
+                                byte[] response = transceiveQuietly(iso, readRecord(record, sfi));
+                                if (isOk(response)) collect(parseTlv(data(response)), out);
+                            }
                         }
                     }
-                    if (out.paymentCard && out.number.isEmpty()) out.protectedNumber = true;
+                    if (!out.number.isEmpty()) break;
                 }
+
+                if (out.paymentCard && out.number.isEmpty()) out.protectedNumber = true;
             } catch (Exception e) {
                 Log.w(TAG, "EMV read stopped early", e);
             } finally {
@@ -391,11 +394,11 @@ public class CardReaderPlugin extends Plugin {
 
             values.clear();
             findTag(tlvs, 0x5F20, values);
-            if (!values.isEmpty() && out.holder.isEmpty()) {
-                String name = new String(values.get(0), java.nio.charset.StandardCharsets.US_ASCII)
-                        .replaceAll("[\\p{Cntrl}]", " ")
-                        .replaceAll("\\s+", " ")
-                        .trim();
+                            if (!values.isEmpty() && out.holder.isEmpty()) {
+                    String name = new String(values.get(0), java.nio.charset.StandardCharsets.ISO_8859_1)
+                            .replaceAll("[\\p{Cntrl}]", " ")
+                            .replaceAll("\\s+", " ")
+                            .trim();
                 if (name.length() >= 2) out.holder = name;
             }
         }
@@ -425,25 +428,45 @@ public class CardReaderPlugin extends Plugin {
         }
 
         /** Builds zero-filled PDOL data; the issuer supplies real values at the terminal. */
-        private static byte[] zeroPdol(byte[] pdol) {
+        /** Fills the PDOL with plausible terminal values instead of all zeros,
+         *  which some issuers reject (e.g. an invalid country code). */
+        private static byte[] fillPdol(byte[] pdol) {
+            // First pass: work out the total size and each entry's (tag, length).
+            List<int[]> entries = new ArrayList<>();
             int size = 0;
             int i = 0;
-            List<Integer> lengths = new ArrayList<>();
             while (i < pdol.length) {
                 int tagByte = pdol[i] & 0xFF;
                 int tagLength = ((tagByte & 0x1F) == 0x1F) ? 2 : 1;
+                if (i + tagLength > pdol.length) break;
+                int tag = tagByte;
+                if (tagLength == 2) tag = (tagByte << 8) | (pdol[i + 1] & 0xFF);
                 i += tagLength;
                 if (i >= pdol.length) break;
                 int length = pdol[i] & 0xFF;
                 i += 1;
-                lengths.add(length);
+                if (length < 0 || size + length > 4096) break;
+                entries.add(new int[] { tag, length, size });
                 size += length;
             }
             byte[] data = new byte[size];
-            int at = 0;
-            for (int length : lengths) {
-                at += length;
-                if (at > size) break;
+            java.util.Random random = new java.util.Random();
+            for (int[] entry : entries) {
+                int tag = entry[0];
+                int length = entry[1];
+                int offset = entry[2];
+                if (tag == 0x9F1A && length >= 2) {
+                    // Terminal country code: United States.
+                    data[offset] = 0x08;
+                    data[offset + 1] = 0x40;
+                } else if (tag == 0x9F35 && length >= 1) {
+                    data[offset] = 0x22; // attended, online-capable terminal
+                } else if (tag == 0x9F37) {
+                    for (int n = 0; n < length; n += 1) data[offset + n] = (byte) random.nextInt(256);
+                } else if (tag == 0x9F40 && length >= 5) {
+                    data[offset] = 0x60; // additional terminal capabilities
+                }
+                // Everything else stays zero-filled.
             }
             return data;
         }

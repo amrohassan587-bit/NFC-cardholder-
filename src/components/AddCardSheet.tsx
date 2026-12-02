@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { cancelNfcCardRead, nfcCardReadSupported, nfcReadError, readCardWithNfc } from '../lib/cardRead'
 import { cardScanSupported, scanCard, scanErrorMessage } from '../lib/cardScan'
 import {
   detectBrand,
@@ -12,7 +13,20 @@ import {
 } from '../lib/cards'
 import type { ThemeKey, WalletCard } from '../lib/types'
 import { BrandMark, ThemePicker } from './CardFace'
+import { ContactlessIcon } from './Icons'
 import { Sheet } from './Sheet'
+
+const SCHEME_LABEL: Record<string, string> = {
+  visa: 'Visa',
+  mastercard: 'Mastercard',
+  maestro: 'Maestro',
+  amex: 'American Express',
+  jcb: 'JCB',
+  unionpay: 'UnionPay',
+  rupay: 'RuPay',
+  mir: 'Mir',
+  elo: 'Elo',
+}
 
 interface AddCardSheetProps {
   owner: string
@@ -30,6 +44,11 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [scanning, setScanning] = useState(false)
   const [scanNote, setScanNote] = useState<string | null>(null)
+  const [reading, setReading] = useState(false)
+  const [nfcNote, setNfcNote] = useState<string | null>(null)
+
+  // Never leave Android reader mode on when the sheet closes mid-read.
+  useEffect(() => () => { void cancelNfcCardRead() }, [])
 
   const digits = digitsOnly(number)
   const brand = detectBrand(digits)
@@ -58,6 +77,7 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
   // Camera scan: fill whatever the phone could read, then let the user check it.
   const scan = async () => {
     setScanNote(null)
+    setNfcNote(null)
     if (!cardScanSupported()) {
       setScanNote('Camera scanning works in the Android app.')
       return
@@ -92,6 +112,61 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
     }
   }
 
+  // NFC read: talk to the card's EMV chip and fill in whatever it exposes.
+  const readNfc = async () => {
+    setNfcNote(null)
+    setScanNote(null)
+    if (!nfcCardReadSupported()) {
+      setNfcNote('Reading a card over NFC works in the Android app — use the camera or type it in here.')
+      return
+    }
+    setReading(true)
+    const result = await readCardWithNfc()
+    setReading(false)
+    if (!result.ok) {
+      const message = nfcReadError(result.error)
+      if (message) setNfcNote(message)
+      return
+    }
+
+    const filled: string[] = []
+    if (result.number) {
+      setNumber(digitsOnly(result.number).slice(0, 19))
+      filled.push('number')
+    }
+    if (result.expiry) {
+      setExpiry(formatExpiryInput(result.expiry))
+      filled.push('expiry')
+    }
+    if (result.holder) {
+      setHolder(result.holder)
+      filled.push('name')
+    }
+    if (filled.length > 0) {
+      setErrors((prev) => {
+        const next = { ...prev }
+        delete next.number
+        delete next.expiry
+        delete next.holder
+        return next
+      })
+    }
+
+    const scheme = result.scheme ? SCHEME_LABEL[result.scheme] ?? (result.scheme === 'card' ? 'payment' : result.scheme) : ''
+    if (filled.length > 0) {
+      const readBits = filled.join(', ').replace(/, ([^,]*)$/, ' and $1')
+      setNfcNote(
+        `Read the ${readBits} from the NFC chip${scheme ? ` (${scheme})` : ''}. Check the details and add the 3-digit CVV.`,
+      )
+    } else if (result.message) {
+      setNfcNote(result.message)
+    } else if (result.paymentCard) {
+      setNfcNote('The card answered over NFC, but its number is protected. Use the camera or type it in.')
+    } else {
+      setNfcNote('The tag answered, but did not contain card details.')
+    }
+  }
+
   const fillDemo = () => {
     setNumber('4242 4242 4242 4242')
     setExpiry('08/29')
@@ -105,15 +180,38 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
     <Sheet title="Add a card" onClose={onClose}>
       <form className="form" onSubmit={submit} noValidate>
         <div className="field">
-          <button
-            className="secondary-btn"
-            type="button"
-            onClick={() => void scan()}
-            disabled={scanning}
-          >
-            {scanning ? 'Scanning…' : 'Scan card with camera'}
-          </button>
-          {scanNote && <span className="hint">{scanNote}</span>}
+          {reading ? (
+            <div className="nfc-read" role="status" aria-live="polite">
+              <div className="nfc-read-rings" aria-hidden="true">
+                <span className="ring" />
+                <span className="ring ring-2" />
+                <span className="ring ring-3" />
+                <span className="nfc-read-core">
+                  <ContactlessIcon size={28} />
+                </span>
+              </div>
+              <p className="nfc-read-title">Hold the card against the back of your phone</p>
+              <p className="hint">Keep it still while the chip is read — this takes a few seconds.</p>
+              <button className="secondary-btn" type="button" onClick={() => void cancelNfcCardRead()}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <div className="card-input-actions">
+              <button
+                className="secondary-btn"
+                type="button"
+                onClick={() => void scan()}
+                disabled={scanning}
+              >
+                {scanning ? 'Scanning…' : 'Scan card with camera'}
+              </button>
+              <button className="secondary-btn" type="button" onClick={() => void readNfc()}>
+                <ContactlessIcon size={16} /> Read card with NFC
+              </button>
+              {(nfcNote || scanNote) && <span className="hint">{nfcNote || scanNote}</span>}
+            </div>
+          )}
         </div>
 
         <div className="field">

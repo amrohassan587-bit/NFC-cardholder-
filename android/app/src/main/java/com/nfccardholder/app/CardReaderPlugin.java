@@ -346,9 +346,19 @@ public class CardReaderPlugin extends Plugin {
 
             boolean anyRecord = false;
             if (isOk(gpo)) {
+                byte[] gpoData = data(gpo);
                 List<byte[]> afls = new ArrayList<>();
-                findTag(parseTlv(data(gpo)), 0x94, afls);
-                if (!afls.isEmpty()) anyRecord = readAfl(iso, afls.get(0), debug, transcript, out);
+                if (gpoData.length > 0 && (gpoData[0] & 0xFF) == 0x80) {
+                    // Format 1: 80 <AIP 2 bytes> <AFL...>. The AFL is not a
+                    // TLV, so handle it directly.
+                    if (gpoData.length > 2) {
+                        byte[] afl = Arrays.copyOfRange(gpoData, 2, gpoData.length);
+                        anyRecord = readAfl(iso, afl, debug, transcript, out);
+                    }
+                } else {
+                    findTag(parseTlv(gpoData), 0x94, afls);
+                    if (!afls.isEmpty()) anyRecord = readAfl(iso, afls.get(0), debug, transcript, out);
+                }
             } else {
                 Log.d(TAG, "GPO rejected for " + out.aid);
             }

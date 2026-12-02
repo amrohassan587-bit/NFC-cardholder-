@@ -160,12 +160,25 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
     if (filled.length > 0) {
       const readBits = filled.join(', ').replace(/, ([^,]*)$/, ' and $1')
       setNfcNote(
-        `Read the ${readBits} from the NFC chip${scheme ? ` (${scheme})` : ''}. Check the details and add the 3-digit CVV.`,
+        `Read the ${readBits} from the NFC chip${scheme ? ` (${scheme})` : ''}. Check the details, add the 3-digit CVV and tap Add card.`,
+      )
+    } else if (result.paymentCard) {
+      // The chip answered but keeps the PAN protected: the card can still be
+      // added once the number is supplied, so seed the nickname with the scheme
+      // and leave the number field ready for typing or a camera scan.
+      if (scheme && !nickname.trim()) setNickname(scheme)
+      setNumber('')
+      setErrors((prev) => {
+        const next = { ...prev }
+        delete next.number
+        return next
+      })
+      setNfcNote(
+        `${scheme ? scheme + ' ' : ''}card confirmed over NFC, but the bank keeps the number protected. ` +
+          'Type it in (or scan the front with the camera) and tap Add card to finish.',
       )
     } else if (result.message) {
       setNfcNote(result.message)
-    } else if (result.paymentCard) {
-      setNfcNote('The card answered over NFC, but its number is protected. Use the camera or type it in.')
     } else {
       setNfcNote('The tag answered, but did not contain card details.')
     }

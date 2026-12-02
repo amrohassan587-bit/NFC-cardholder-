@@ -69,19 +69,40 @@ public class CardReaderPlugin extends Plugin {
 
     @Override
     public void load() {
+        acquireAdapter();
+    }
+
+    /** Re-acquire the adapter lazily: getActivity() can be null during early load. */
+    private void acquireAdapter() {
+        if (nfcAdapter != null) return;
         Activity activity = getActivity();
-        nfcAdapter = activity == null ? null : NfcAdapter.getDefaultAdapter(activity);
-        Log.d(TAG, "load: adapter=" + (nfcAdapter == null ? "null" : "present"));
+        if (activity == null) return;
+        nfcAdapter = NfcAdapter.getDefaultAdapter(activity);
+        Log.d(TAG, "acquireAdapter: adapter=" + (nfcAdapter == null ? "null" : "present"));
+    }
+
+    @PluginMethod
+    public void nfcStatus(PluginCall call) {
+        acquireAdapter();
+        JSObject result = new JSObject();
+        boolean supported = nfcAdapter != null;
+        boolean enabled = supported && nfcAdapter.isEnabled();
+        result.put("supported", supported);
+        result.put("enabled", enabled);
+        call.resolve(result);
     }
 
     @PluginMethod
     public void readCard(PluginCall call) {
+        acquireAdapter();
         Activity activity = getActivity();
         if (nfcAdapter == null || activity == null) {
+            Log.w(TAG, "readCard: no adapter/activity");
             reject(call, "NFC_UNSUPPORTED");
             return;
         }
         if (!nfcAdapter.isEnabled()) {
+            Log.w(TAG, "readCard: NFC disabled");
             reject(call, "NFC_DISABLED");
             return;
         }
@@ -96,21 +117,24 @@ public class CardReaderPlugin extends Plugin {
         listening = true;
         main.postDelayed(timeout, READ_TIMEOUT_MS);
 
-        try {
-            Bundle options = new Bundle();
-            options.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 250);
-            int flags = NfcAdapter.FLAG_READER_NFC_A
-                    | NfcAdapter.FLAG_READER_NFC_B
-                    | NfcAdapter.FLAG_READER_NFC_F
-                    | NfcAdapter.FLAG_READER_NFC_V
-                    | NfcAdapter.FLAG_READER_NFC_BARCODE
-                    | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK;
-            nfcAdapter.enableReaderMode(activity, readerCallback, flags, options);
-            Log.d(TAG, "reader mode enabled for card read");
-        } catch (Exception e) {
-            Log.e(TAG, "could not enable reader mode", e);
-            finish(null, "READ_FAILED");
-        }
+        final Activity act = activity;
+        main.post(() -> {
+            try {
+                Bundle options = new Bundle();
+                options.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 250);
+                int flags = NfcAdapter.FLAG_READER_NFC_A
+                        | NfcAdapter.FLAG_READER_NFC_B
+                        | NfcAdapter.FLAG_READER_NFC_F
+                        | NfcAdapter.FLAG_READER_NFC_V
+                        | NfcAdapter.FLAG_READER_NFC_BARCODE
+                        | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK;
+                nfcAdapter.enableReaderMode(act, readerCallback, flags, options);
+                Log.d(TAG, "reader mode enabled for card read");
+            } catch (Exception e) {
+                Log.e(TAG, "could not enable reader mode", e);
+                finish(null, "READ_FAILED");
+            }
+        });
     }
 
     @PluginMethod

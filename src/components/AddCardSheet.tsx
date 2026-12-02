@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { cancelNfcCardRead, nfcCardReadSupported, nfcReadError, readCardWithNfc, transcriptSummary } from '../lib/cardRead'
+import { cancelNfcCardRead, nfcCardReadSupported, nfcReadError, nfcStatus, readCardWithNfc, transcriptSummary } from '../lib/cardRead'
 import { cardScanSupported, scanCard, scanErrorMessage } from '../lib/cardScan'
 import {
   detectBrand,
@@ -49,9 +49,16 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
   const [nfcNote, setNfcNote] = useState<string | null>(null)
   const [debug, setDebug] = useState(false)
   const [transcript, setTranscript] = useState<string[] | null>(null)
+  const [nfc, setNfc] = useState<{ supported: boolean; enabled: boolean } | null>(null)
 
   // Never leave Android reader mode on when the sheet closes mid-read.
   useEffect(() => () => { void cancelNfcCardRead() }, [])
+
+  // Surface the device's NFC state so a disabled/missing adapter is obvious.
+  useEffect(() => {
+    if (!nfcCardReadSupported()) return
+    void nfcStatus().then(setNfc)
+  }, [])
 
   const digits = digitsOnly(number)
   const brand = detectBrand(digits)
@@ -219,6 +226,13 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
             </div>
           ) : (
             <div className="card-input-actions">
+              {nfc && (!nfc.supported || !nfc.enabled) && (
+                <span className="hint" style={{ color: '#fca5a5' }}>
+                  {nfc.supported
+                    ? 'NFC is switched off — turn it on in phone settings, then try again.'
+                    : 'This phone reports no NFC reader. Use the camera or type the card.'}
+                </span>
+              )}
               <button
                 className="secondary-btn"
                 type="button"
@@ -227,7 +241,12 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
               >
                 {scanning ? 'Scanning…' : 'Scan card with camera'}
               </button>
-              <button className="secondary-btn" type="button" onClick={() => void readNfc()}>
+              <button
+                className="secondary-btn"
+                type="button"
+                onClick={() => void readNfc()}
+                disabled={Boolean(nfc && (!nfc.supported || !nfc.enabled))}
+              >
                 <ContactlessIcon size={16} /> Read card with NFC
               </button>
               <label className="nfc-debug-toggle">

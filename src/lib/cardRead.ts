@@ -46,6 +46,17 @@ export function transcriptSummary(transcript: string[]): string {
 interface CardReaderPlugin {
   readCard(options?: { debug?: boolean }): Promise<NfcCardRead>
   cancelRead(): Promise<void>
+  nfcStatus(): Promise<{ supported: boolean; enabled: boolean }>
+}
+
+/** Reports whether this device has an NFC adapter and whether NFC is switched on. */
+export async function nfcStatus(): Promise<{ supported: boolean; enabled: boolean }> {
+  if (!Capacitor.isNativePlatform()) return { supported: false, enabled: false }
+  try {
+    return await NativeCardReader.nfcStatus()
+  } catch {
+    return { supported: false, enabled: false }
+  }
 }
 
 const NativeCardReader = registerPlugin<CardReaderPlugin>('CardReader')

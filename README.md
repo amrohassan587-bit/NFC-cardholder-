@@ -10,14 +10,14 @@ shipped as an installable **Android APK** as well as a normal website.
 
 ## Try it
 
-**Android APK v1.11.0 (no build tools needed):**
+**Android APK v1.12.0 (no build tools needed):**
 
-[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.11.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@5936850/apk/nfc-cardholder-1.11.0-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.12.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@cad267c/apk/nfc-cardholder-1.12.0-debug.apk)
 
 Download link:
-**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@5936850/apk/nfc-cardholder-1.11.0-debug.apk**
+**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@cad267c/apk/nfc-cardholder-1.12.0-debug.apk**
 
-6.3 MB · Android 5.1+ (minSdk 22, targetSdk 34)
+6.6 MB · Android 5.1+ (minSdk 22, targetSdk 34)
 
 > Use the download link above, not GitHub's file page. GitHub's raw URL serves the APK as a
 > generic binary (`application/octet-stream`) and some phone browsers open a blank tab instead

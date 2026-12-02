@@ -270,7 +270,7 @@ public class CardReaderPlugin extends Plugin {
                 byte[] historical = iso.getHistoricalBytes();
                 if (historical != null) out.historical = hex(historical);
 
-                byte[] ppseResponse = transceive(iso, selectByName(hexToBytes(PPSE)));
+                byte[] ppseResponse = transceiveQuietly(iso, selectByName(hexToBytes(PPSE)));
                 if (!isOk(ppseResponse)) {
                     Log.d(TAG, "PPSE not supported");
                     return out;
@@ -280,54 +280,11 @@ public class CardReaderPlugin extends Plugin {
                 findTag(parseTlv(data(ppseResponse)), 0x4F, aids);
                 if (aids.isEmpty()) return out;
 
-                // Try each application the card offers until one yields readable
-                // data. Some cards expose both a credit and a debit AID.
+                // Try each application the card offers until one yields a PAN.
+                // Some cards expose both a credit and a debit AID.
                 for (byte[] candidate : aids) {
                     if (!out.number.isEmpty()) break;
-                    out.aid = hex(candidate);
-                    out.scheme = schemeForAid(out.aid);
-                    out.paymentCard = true;
-                    Log.d(TAG, "trying AID " + out.aid + " (" + out.scheme + ")");
-
-                    byte[] selectAid = transceiveQuietly(iso, selectByName(candidate));
-                    if (!isOk(selectAid)) continue;
-
-                    List<byte[]> pdols = new ArrayList<>();
-                    findTag(parseTlv(data(selectAid)), 0x9F38, pdols);
-
-                    byte[] gpo;
-                    if (pdols.isEmpty()) {
-                        gpo = transceiveQuietly(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }));
-                    } else {
-                        byte[] pdolData = fillPdol(pdols.get(0));
-                        byte[] commandData = new byte[2 + candidate.length + pdolData.length];
-                        commandData[0] = (byte) 0x83;
-                        commandData[1] = (byte) (candidate.length + pdolData.length);
-                        System.arraycopy(candidate, 0, commandData, 2, candidate.length);
-                        System.arraycopy(pdolData, 0, commandData, 2 + candidate.length, pdolData.length);
-                        gpo = transceiveQuietly(iso, gpoCommand(commandData));
-                    }
-
-                    if (isOk(gpo)) {
-                        List<byte[]> afls = new ArrayList<>();
-                        findTag(parseTlv(data(gpo)), 0x94, afls);
-                        if (!afls.isEmpty()) {
-                            boolean any = readAfl(iso, afls.get(0), out);
-                            if (!any) out.protectedNumber = out.paymentCard;
-                        }
-                    } else {
-                        Log.d(TAG, "GPO rejected for " + out.aid);
-                    }
-
-                    if (out.number.isEmpty()) {
-                        for (int sfi = 1; sfi <= 3 && out.number.isEmpty(); sfi += 1) {
-                            for (int record = 1; record <= 5 && out.number.isEmpty(); record += 1) {
-                                byte[] response = transceiveQuietly(iso, readRecord(record, sfi));
-                                if (isOk(response)) collect(parseTlv(data(response)), out);
-                            }
-                        }
-                    }
-                    if (!out.number.isEmpty()) break;
+                    tryAid(iso, candidate, out);
                 }
 
                 if (out.paymentCard && out.number.isEmpty()) out.protectedNumber = true;
@@ -341,6 +298,53 @@ public class CardReaderPlugin extends Plugin {
                 }
             }
             return out;
+        }
+
+        /** Tries one application: select, GPO, then AFL records and a small
+         *  record sweep. Returns true if any record was readable. */
+        private static boolean tryAid(IsoDep iso, byte[] aid, ReadOutcome out) {
+            out.aid = hex(aid);
+            out.scheme = schemeForAid(out.aid);
+            out.paymentCard = true;
+            Log.d(TAG, "trying AID " + out.aid + " (" + out.scheme + ")");
+
+            byte[] selectAid = transceiveQuietly(iso, selectByName(aid));
+            if (!isOk(selectAid)) return false;
+
+            List<byte[]> pdols = new ArrayList<>();
+            findTag(parseTlv(data(selectAid)), 0x9F38, pdols);
+
+            byte[] gpo;
+            if (pdols.isEmpty()) {
+                gpo = transceiveQuietly(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }));
+            } else {
+                byte[] pdolData = fillPdol(pdols.get(0));
+                byte[] commandData = new byte[2 + aid.length + pdolData.length];
+                commandData[0] = (byte) 0x83;
+                commandData[1] = (byte) (aid.length + pdolData.length);
+                System.arraycopy(aid, 0, commandData, 2, aid.length);
+                System.arraycopy(pdolData, 0, commandData, 2 + aid.length, pdolData.length);
+                gpo = transceiveQuietly(iso, gpoCommand(commandData));
+            }
+
+            boolean anyRecord = false;
+            if (isOk(gpo)) {
+                List<byte[]> afls = new ArrayList<>();
+                findTag(parseTlv(data(gpo)), 0x94, afls);
+                if (!afls.isEmpty()) anyRecord = readAfl(iso, afls.get(0), out);
+            } else {
+                Log.d(TAG, "GPO rejected for " + out.aid);
+            }
+
+            if (out.number.isEmpty()) {
+                for (int sfi = 1; sfi <= 3 && out.number.isEmpty(); sfi++) {
+                    for (int record = 1; record <= 5 && out.number.isEmpty(); record++) {
+                        byte[] response = transceiveQuietly(iso, readRecord(record, sfi));
+                        if (isOk(response)) collect(parseTlv(data(response)), out);
+                    }
+                }
+            }
+            return anyRecord || !out.number.isEmpty();
         }
 
         /** Walks the application file locator and reads each listed record. */
@@ -394,11 +398,11 @@ public class CardReaderPlugin extends Plugin {
 
             values.clear();
             findTag(tlvs, 0x5F20, values);
-                            if (!values.isEmpty() && out.holder.isEmpty()) {
-                    String name = new String(values.get(0), java.nio.charset.StandardCharsets.ISO_8859_1)
-                            .replaceAll("[\\p{Cntrl}]", " ")
-                            .replaceAll("\\s+", " ")
-                            .trim();
+            if (!values.isEmpty() && out.holder.isEmpty()) {
+                String name = new String(values.get(0), java.nio.charset.StandardCharsets.ISO_8859_1)
+                        .replaceAll("[\\p{Cntrl}]", " ")
+                        .replaceAll("\\s+", " ")
+                        .trim();
                 if (name.length() >= 2) out.holder = name;
             }
         }
@@ -427,7 +431,6 @@ public class CardReaderPlugin extends Plugin {
             return "card";
         }
 
-        /** Builds zero-filled PDOL data; the issuer supplies real values at the terminal. */
         /** Fills the PDOL with plausible terminal values instead of all zeros,
          *  which some issuers reject (e.g. an invalid country code). */
         private static byte[] fillPdol(byte[] pdol) {
@@ -501,10 +504,6 @@ public class CardReaderPlugin extends Plugin {
             return new byte[] {
                     0x00, (byte) 0xB2, (byte) record, (byte) ((sfi << 3) | 0x04), 0x00
             };
-        }
-
-        private static byte[] transceive(IsoDep iso, byte[] command) throws Exception {
-            return iso.transceive(command);
         }
 
         private static byte[] transceiveQuietly(IsoDep iso, byte[] command) {
@@ -611,6 +610,7 @@ public class CardReaderPlugin extends Plugin {
         for (byte b : data) {
             int hi = (b >> 4) & 0x0F;
             int lo = b & 0x0F;
+            if (hi == 0x0F) break; // padding
             if (hi == 0x0D) {
                 sb.append('D');
             } else if (hi <= 9) {

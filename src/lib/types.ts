@@ -79,6 +79,10 @@ export interface Pass {
   createdAt: number
   expiry?: string
   balance?: number
+  /** Serial number (UID) of the tag this pass was added from. */
+  nfcUid?: string
+  /** Tag technology, e.g. "MIFARE Classic", for display. */
+  nfcTech?: string
 }
 
 export interface CategoryBudget {

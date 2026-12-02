@@ -2631,6 +2631,15 @@ button {
 /* Pass balance */
 .pass-balance { text-align: center; font-weight: 600; margin: 8px 0; }
 
+.pass-tag {
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
@@ -2950,4 +2959,11 @@ select.detect-row-input {
 select.detect-row-input option {
   color: #1b1c1f;
   background: #ffffff;
+}
+
+/* Serial numbers and payloads read from a pass tag */
+.detect-tag-value {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
 }

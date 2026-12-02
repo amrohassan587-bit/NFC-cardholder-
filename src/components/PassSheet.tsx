@@ -113,6 +113,13 @@ export function PassSheet({ pass, onClose, onRemove }: Props) {
             <p className="pass-balance">Balance: {pass.balance}</p>
           )}
 
+          {pass.nfcUid && (
+            <p className="pass-tag">
+              NFC tag · {pass.nfcTech ? `${pass.nfcTech} · ` : ''}
+              {pass.nfcUid}
+            </p>
+          )}
+
           {pass.expiry && (
             <p className={`pass-expiry${expiryExpired(pass.expiry) ? ' expired' : expirySoon(pass.expiry) ? ' soon' : ''}`}>
               {expiryExpired(pass.expiry)

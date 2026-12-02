@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { syncStatusBar } from './native'
+import { deleteWallet, readWallet, writeWallet } from './db'
+import type { ImportedTransaction } from './statement'
 import { detectBrand, last4 } from './cards'
 import {
   clearCardVault,
@@ -300,6 +302,8 @@ export interface WalletApi {
   vaultLocked: boolean
   /** Card details are stored encrypted on this device. */
   vaultSealed: boolean
+  /** Set when the wallet could not be persisted anywhere. */
+  storageError: string | null
   /** Prompt for fingerprint/face/PIN and decrypt the stored card details. */
   unlockVault: (reason?: string) => Promise<boolean>
   /** Drop decrypted details from memory again (used by auto-lock). */
@@ -313,6 +317,8 @@ export interface WalletApi {
   addPass: (pass: Omit<Pass, 'id' | 'createdAt'>) => void
   removePass: (id: string) => void
   addTransaction: (txn: Omit<Transaction, 'id' | 'date'>) => void
+  /** Adds imported statement lines, skipping ones already recorded. */
+  importTransactions: (items: ImportedTransaction[], cardId: string) => { added: number; duplicates: number }
   updateTransaction: (id: string, patch: Partial<Omit<Transaction, 'id' | 'date'>>) => void
   removeTransaction: (id: string) => void
   setOwner: (name: string) => void
@@ -347,6 +353,7 @@ export function useWallet(): WalletApi {
   const [vaultSealed, setVaultSealed] = useState(() => vaultSupported() && readVaultFlag())
   const [vaultLocked, setVaultLocked] = useState(() => vaultSupported() && readVaultFlag())
   const [vaultRevision, setVaultRevision] = useState(0)
+  const [storageError, setStorageError] = useState<string | null>(null)
   const [canUndoRestore, setCanUndoRestore] = useState(() => {
     try {
       return Boolean(window.localStorage.getItem(PRE_RESTORE_KEY))
@@ -383,18 +390,54 @@ export function useWallet(): WalletApi {
   // Persist. Once the vault is sealed, only brand + last four digits reach local
   // storage; the full number and CVV stay in the Keystore-encrypted vault.
   useEffect(() => {
+    const shouldSeal = vaultSupported() && sealedRef.current
+    const next: WalletState = shouldSeal ? { ...state, cards: state.cards.map(sealedCard) } : state
+    let mirrorOk = true
     try {
-      const shouldSeal = vaultSupported() && sealedRef.current
-      const next: WalletState = shouldSeal
-        ? { ...state, cards: state.cards.map(sealedCard) }
-        : state
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
       if (shouldSeal) window.localStorage.setItem(VAULT_FLAG_KEY, '1')
       else window.localStorage.removeItem(VAULT_FLAG_KEY)
     } catch {
-      /* storage can be unavailable in private mode */
+      mirrorOk = false
+      // A full local mirror must not block the app: keep a slim version for the
+      // next boot, while IndexedDB gets the complete wallet below.
+      try {
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            ...next,
+            transactions: next.transactions.slice(0, 200).map((txn) => ({ ...txn, receiptPhoto: undefined })),
+          }),
+        )
+      } catch {
+        /* IndexedDB is still the source of truth */
+      }
     }
+    const timer = window.setTimeout(() => {
+      void writeWallet(next).then((ok) => {
+        if (ok) setStorageError(null)
+        else if (!mirrorOk) setStorageError('This device is not saving your wallet. Free up storage or reinstall the app.')
+      })
+    }, 250)
+    return () => window.clearTimeout(timer)
   }, [state, vaultSealed, vaultRevision])
+
+  // Adopt the IndexedDB copy when it is newer than the synchronous mirror (for
+  // example when local storage ran out of space and only the database got the
+  // latest payments).
+  useEffect(() => {
+    let cancelled = false
+    void readWallet().then((stored) => {
+      if (cancelled || !stored || typeof stored !== 'object') return
+      const snapshot = stored as Partial<WalletState>
+      if (!Array.isArray(snapshot.cards)) return
+      if ((snapshot.lastActive ?? 0) <= (stateRef.current.lastActive ?? 0)) return
+      setState((prev) => ({ ...prev, ...snapshot, cards: snapshot.cards as WalletCard[] }))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // On launch: if the vault already holds card details, keep numbers hidden.
   // If it is empty (first run after this update), move any plain-text card
@@ -592,6 +635,38 @@ export function useWallet(): WalletApi {
     }))
   }, [])
 
+  const importTransactions = useCallback<WalletApi['importTransactions']>((items, cardId) => {
+    const current = stateRef.current
+    const keyOf = (txn: Pick<Transaction, 'merchant' | 'amount' | 'date'>) =>
+      `${txn.merchant.trim().toLowerCase()}|${txn.amount}|${new Date(txn.date).toDateString()}`
+    const seen = new Set(current.transactions.map(keyOf))
+    const fresh: Transaction[] = []
+    let duplicates = 0
+    items.forEach((item) => {
+      const transaction: Transaction = {
+        id: uid(),
+        cardId,
+        merchant: item.merchant,
+        amount: item.amount,
+        category: item.category,
+        date: item.date,
+        kind: item.kind,
+        method: 'online',
+      }
+      const key = keyOf(transaction)
+      if (seen.has(key)) {
+        duplicates += 1
+        return
+      }
+      seen.add(key)
+      fresh.push(transaction)
+    })
+    if (fresh.length > 0) {
+      setState({ ...current, transactions: [...current.transactions, ...fresh] })
+    }
+    return { added: fresh.length, duplicates }
+  }, [])
+
   const removeTransaction = useCallback((id: string) => {
     setState((prev) => ({
       ...prev,
@@ -723,6 +798,7 @@ export function useWallet(): WalletApi {
     setVaultSealed(false)
     setVaultLocked(false)
     void clearCardVault()
+    void deleteWallet()
     setState((prev) => ({ ...emptyWallet(), theme: prev.theme, currency: prev.currency }))
   }, [])
 
@@ -811,6 +887,7 @@ export function useWallet(): WalletApi {
     state,
     vaultLocked,
     vaultSealed,
+    storageError,
     unlockVault,
     lockVault,
     sealVault,
@@ -822,6 +899,7 @@ export function useWallet(): WalletApi {
     removePass,
     updatePass,
     addTransaction,
+    importTransactions,
     removeTransaction,
     updateTransaction,
     setOwner,

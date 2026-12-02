@@ -2770,3 +2770,22 @@ button {
     transform: translateY(-3px) rotate(-0.4deg);
   }
 }
+
+/* --- storage warning -------------------------------------------------- */
+.storage-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(234, 67, 53, 0.45);
+  background: rgba(234, 67, 53, 0.1);
+  color: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.storage-warning strong {
+  font-size: 13px;
+}

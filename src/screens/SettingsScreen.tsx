@@ -13,6 +13,7 @@ import {
   type BackupManifest,
 } from '../lib/backup'
 import { requestNotificationPermission } from '../lib/notifications'
+import { parseStatement, type ImportedTransaction } from '../lib/statement'
 import type { WalletState } from '../lib/types'
 import type { Category } from '../lib/types'
 import { LockIcon, MoonIcon, NfcIcon, PlusIcon, SunIcon } from '../components/Icons'
@@ -42,6 +43,8 @@ interface Props {
   onRestoreWallet: (state: WalletState, options?: { merge?: boolean }) => Promise<boolean>
   canUndoRestore: boolean
   onUndoRestore: () => void
+  storageError: string | null
+  onImportStatement: (items: ImportedTransaction[], cardId: string) => { added: number; duplicates: number }
   onClearNotifications: () => void
   onMarkNotificationRead: (id: string) => void
 }
@@ -68,6 +71,8 @@ export function SettingsScreen({
   onRestoreWallet,
   canUndoRestore,
   onUndoRestore,
+  storageError,
+  onImportStatement,
   onClearNotifications,
   onMarkNotificationRead,
 }: Props) {
@@ -193,6 +198,13 @@ export function SettingsScreen({
           </span>
         </div>
       </div>
+
+      {storageError && (
+        <div className="storage-warning" role="alert">
+          <strong>Storage problem</strong>
+          <span>{storageError}</span>
+        </div>
+      )}
 
       <h2 className="panel-title">Appearance</h2>
       <div className="panel">
@@ -550,6 +562,49 @@ export function SettingsScreen({
 
       <h2 className="panel-title">Wallet</h2>
       <div className="panel">
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Import a statement</p>
+            <p className="row-sub">
+              Add payments from a bank or card CSV export. Duplicates are skipped and payments go to
+              your default card.
+            </p>
+          </div>
+          <label className="pill-btn" style={{ cursor: 'pointer' }}>
+            Import
+            <input
+              type="file"
+              accept=".csv,text/csv,text/plain"
+              style={{ display: 'none' }}
+              onChange={async (event) => {
+                const file = event.target.files?.[0]
+                if (!file) return
+                try {
+                  const result = parseStatement(await file.text())
+                  if (result.transactions.length === 0) {
+                    toast('No payments found in that file')
+                    return
+                  }
+                  const cardId = state.defaultCardId ?? state.cards[0]?.id
+                  if (!cardId) {
+                    toast('Add a card first, then import')
+                    return
+                  }
+                  const { added, duplicates } = onImportStatement(result.transactions, cardId)
+                  toast(
+                    `Imported ${added} ${added === 1 ? 'payment' : 'payments'}${
+                      duplicates > 0 ? ` · ${duplicates} already there` : ''
+                    }${result.skipped > 0 ? ` · ${result.skipped} rows skipped` : ''}`,
+                  )
+                } catch {
+                  toast('Could not read that statement')
+                } finally {
+                  event.target.value = ''
+                }
+              }}
+            />
+          </label>
+        </div>
         <button className="panel-row panel-button" type="button" onClick={onAddCard}>
           <div className="row-lead">
             <PlusIcon size={20} />

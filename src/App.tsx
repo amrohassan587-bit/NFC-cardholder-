@@ -262,6 +262,8 @@ function WalletApp() {
             setIndex(0)
             setCardOpenId(null)
           }}
+          storageError={wallet.storageError}
+          onImportStatement={wallet.importTransactions}
           onClearNotifications={wallet.clearNotifications}
           onMarkNotificationRead={wallet.markNotificationRead}
         />

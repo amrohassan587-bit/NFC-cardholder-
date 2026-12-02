@@ -43,10 +43,24 @@ export function BrandMark({
       </span>
     )
   }
+  const labels: Record<string, string> = {
+    jcb: 'JCB',
+    unionpay: 'UNIONPAY',
+    maestro: 'MAESTRO',
+    mir: 'MIR',
+    elo: 'ELO',
+    rupay: 'RUPAY',
+  }
+  if (labels[brand]) {
+    return (
+      <span className={cls} aria-label={labels[brand]}>
+        {labels[brand]}
+      </span>
+    )
+  }
   return (
     <span className={cls} aria-label="Card">
-      <span className="mc-dot mc-red" />
-      <span className="mc-dot mc-yellow" />
+      CARD
     </span>
   )
 }

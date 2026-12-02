@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { cardScanSupported, scanCard, scanErrorMessage } from '../lib/cardScan'
-import { detectBrand, brandName, digitsOnly, expiryValid, formatExpiryInput, groupNumber, luhnValid } from '../lib/cards'
+import {
+  detectBrand,
+  brandName,
+  digitsOnly,
+  expiryValid,
+  formatExpiryInput,
+  groupNumber,
+  luhnValid,
+  numberLengthOk,
+} from '../lib/cards'
 import type { ThemeKey, WalletCard } from '../lib/types'
 import { BrandMark, ThemePicker } from './CardFace'
 import { Sheet } from './Sheet'
@@ -29,9 +38,9 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
     event.preventDefault()
     const next: Record<string, string> = {}
     if (!holder.trim()) next.holder = 'Enter the name on the card'
-    if (!luhnValid(digits)) next.number = 'Enter a valid card number'
-    if (!expiryValid(expiry)) next.expiry = 'Use MM/YY, a future date'
-    if (!/^\d{3,4}$/.test(cvv)) next.cvv = '3 or 4 digits'
+    if (!numberLengthOk(digits)) next.number = 'Card numbers are 12–19 digits'
+    if (!expiryValid(expiry)) next.expiry = 'Use MM/YY or MM/YYYY, a future date'
+    if (cvv !== '' && !/^\d{3,4}$/.test(cvv)) next.cvv = '3 or 4 digits, or leave it empty'
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
@@ -130,8 +139,17 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
           </div>
           {errors.number ? (
             <span className="error">{errors.number}</span>
+          ) : digits.length >= 12 && !luhnValid(digits) ? (
+            <span className="hint">
+              Saved as entered — this number does not match the usual checksum, which is fine for some
+              local card schemes.
+            </span>
           ) : (
-            <span className="hint">{brand === 'card' ? 'Visa, Mastercard, Amex, Discover' : brandName[brand]}</span>
+            <span className="hint">
+              {brand === 'card'
+                ? 'Any card from any country — Visa, Mastercard, Amex, UnionPay, JCB, Mir, RuPay, Elo, Maestro…'
+                : brandName[brand]}
+            </span>
           )}
         </div>
 
@@ -145,7 +163,7 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
               className="input input-mono"
               inputMode="numeric"
               autoComplete="cc-exp"
-              placeholder="MM/YY"
+              placeholder="MM/YY or MM/YYYY"
               value={expiry}
               onChange={(event) => setExpiry(formatExpiryInput(event.target.value))}
               aria-invalid={Boolean(errors.expiry)}
@@ -161,7 +179,7 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
               className="input input-mono"
               inputMode="numeric"
               autoComplete="cc-csc"
-              placeholder="123"
+              placeholder="123 (optional)"
               value={cvv}
               onChange={(event) => setCvv(digitsOnly(event.target.value).slice(0, 4))}
               aria-invalid={Boolean(errors.cvv)}
@@ -212,8 +230,9 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
           Use a test card number
         </button>
         <p className="fine-print">
-          Card numbers and CVVs are encrypted on this device with a key in Android Keystore. This
-          demo does not connect to a bank and never sends card details anywhere.
+          Cards from any country and any currency are accepted. Card numbers and CVVs are encrypted
+          on this device with a key in Android Keystore. This demo does not connect to a bank and
+          never sends card details anywhere.
         </p>
       </form>
     </Sheet>

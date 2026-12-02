@@ -57,13 +57,34 @@ export function themeOf(key: ThemeKey): CardTheme {
   return CARD_THEMES.find((t) => t.key === key) ?? CARD_THEMES[0]
 }
 
-export type Brand = 'visa' | 'mastercard' | 'amex' | 'discover' | 'card'
+export type Brand =
+  | 'visa'
+  | 'mastercard'
+  | 'amex'
+  | 'discover'
+  | 'jcb'
+  | 'unionpay'
+  | 'maestro'
+  | 'mir'
+  | 'elo'
+  | 'rupay'
+  | 'card'
 
+/**
+ * Recognises the major schemes from every region. Unknown issuers still fall
+ * back to 'card' — the app accepts any card number, wherever it was issued.
+ */
 export function detectBrand(digits: string): Brand {
   if (/^4/.test(digits)) return 'visa'
   if (/^(5[1-5]|2[2-7])/.test(digits)) return 'mastercard'
   if (/^3[47]/.test(digits)) return 'amex'
   if (/^6(?:011|5)/.test(digits)) return 'discover'
+  if (/^35(?:2[89]|[3-8]\d)/.test(digits)) return 'jcb'
+  if (/^62/.test(digits)) return 'unionpay'
+  if (/^(5018|5020|5038|5893|6304|6759|676[1-3])/.test(digits)) return 'maestro'
+  if (/^220[0-4]/.test(digits)) return 'mir'
+  if (/^(4011|4312|4389|5041|5066|5090|6277|6362|6363|650|651|655)/.test(digits)) return 'elo'
+  if (/^(60|65|81|82|508)/.test(digits)) return 'rupay'
   return 'card'
 }
 
@@ -72,6 +93,12 @@ export const brandName: Record<Brand, string> = {
   mastercard: 'Mastercard',
   amex: 'American Express',
   discover: 'Discover',
+  jcb: 'JCB',
+  unionpay: 'UnionPay',
+  maestro: 'Maestro',
+  mir: 'Mir',
+  elo: 'Elo',
+  rupay: 'RuPay',
   card: 'Card',
 }
 
@@ -99,7 +126,7 @@ export function last4(digits: string): string {
 }
 
 export function luhnValid(digits: string): boolean {
-  if (digits.length < 13 || digits.length > 19) return false
+  if (digits.length < 12 || digits.length > 19) return false
   let sum = 0
   let double = false
   for (let i = digits.length - 1; i >= 0; i -= 1) {
@@ -114,17 +141,27 @@ export function luhnValid(digits: string): boolean {
   return sum % 10 === 0
 }
 
+/** Accepts MM/YY and MM/YYYY. Anything the user types is grouped as they go. */
 export function formatExpiryInput(value: string): string {
-  const digits = digitsOnly(value).slice(0, 4)
+  const digits = digitsOnly(value).slice(0, 6)
   if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
   return `${digits.slice(0, 2)}/${digits.slice(2)}`
 }
 
-export function expirySoon(value: string, withinDays = 60): boolean {
-  const match = /^(\d{2})\/(\d{2})$/.exec(value)
-  if (!match) return false
+export function parseExpiry(value: string): { month: number; year: number } | null {
+  const match = /^(\d{1,2})\s*\/\s*(\d{2}|\d{4})$/.exec(value.trim())
+  if (!match) return null
   const month = Number(match[1])
-  const year = 2000 + Number(match[2])
+  if (month < 1 || month > 12) return null
+  const year = match[2].length === 2 ? 2000 + Number(match[2]) : Number(match[2])
+  return { month, year }
+}
+
+export function expirySoon(value: string, withinDays = 60): boolean {
+  const parsed = parseExpiry(value)
+  if (!parsed) return false
+  const { month, year } = parsed
   const end = new Date(year, month, 0)
   const now = new Date()
   const diff = (end.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
@@ -132,23 +169,25 @@ export function expirySoon(value: string, withinDays = 60): boolean {
 }
 
 export function expiryExpired(value: string): boolean {
-  const match = /^(\d{2})\/(\d{2})$/.exec(value)
-  if (!match) return false
-  const month = Number(match[1])
-  const year = 2000 + Number(match[2])
+  const parsed = parseExpiry(value)
+  if (!parsed) return false
+  const { month, year } = parsed
   const end = new Date(year, month, 0)
   return end.getTime() < new Date().getTime()
 }
 
 export function expiryValid(value: string): boolean {
-  const match = /^(\d{2})\/(\d{2})$/.exec(value)
-  if (!match) return false
-  const month = Number(match[1])
-  const year = 2000 + Number(match[2])
-  if (month < 1 || month > 12) return false
+  const parsed = parseExpiry(value)
+  if (!parsed) return false
+  const { month, year } = parsed
   const now = new Date()
   const end = new Date(year, month, 1)
   return end > new Date(now.getFullYear(), now.getMonth(), 1)
+}
+
+/** Cards are 12–19 digits worldwide; some domestic schemes skip the Luhn checksum. */
+export function numberLengthOk(digits: string): boolean {
+  return /^\d{12,19}$/.test(digits)
 }
 
 export function cardLabel(card: { nickname: string; number: string }): string {
@@ -156,11 +195,12 @@ export function cardLabel(card: { nickname: string; number: string }): string {
 }
 
 export function currency(value: number, currencyCode = 'USD'): string {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: currencyCode,
-    minimumFractionDigits: 2,
-  }).format(value)
+  try {
+    // Let Intl pick the currency's own decimals (JPY 0, KWD 3, most 2).
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency: currencyCode }).format(value)
+  } catch {
+    return `${currencyCode} ${value.toFixed(2)}`
+  }
 }
 
 export function barcodeBars(code: string): number[] {

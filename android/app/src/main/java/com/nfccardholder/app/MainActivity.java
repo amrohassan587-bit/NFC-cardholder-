@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BiometricPlugin.class);
         registerPlugin(SecureVaultPlugin.class);
         registerPlugin(CardScanPlugin.class);
+        registerPlugin(BackupPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

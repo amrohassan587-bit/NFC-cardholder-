@@ -1,13 +1,22 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { initials } from '../lib/ui'
 import { getNfcState, openNfcSettings, type NfcState } from '../lib/nfc'
-import { CURRENCIES } from '../lib/currencies'
+import { currencyInfo, searchCurrencies } from '../lib/currencies'
+import {
+  BackupError,
+  decryptBackup,
+  encryptBackup,
+  looksEncrypted,
+  pickBackupFile,
+  saveBackupFile,
+} from '../lib/backup'
 import { requestNotificationPermission } from '../lib/notifications'
 import type { WalletState } from '../lib/types'
 import type { Category } from '../lib/types'
 import { LockIcon, MoonIcon, NfcIcon, PlusIcon, SunIcon } from '../components/Icons'
 import { useToast } from '../components/Toast'
 import { NfcDiagnostics } from '../components/NfcDiagnostics'
+import { BackupSheet } from '../components/BackupSheet'
 
 interface Props {
   state: WalletState
@@ -27,7 +36,8 @@ interface Props {
   onReset: () => void
   onWipe: () => void
   onAddCard: () => void
-  onImportWallet: (state: WalletState) => void
+  onCreateBackup: () => Promise<WalletState | null>
+  onRestoreWallet: (state: WalletState) => Promise<boolean>
   onClearNotifications: () => void
   onMarkNotificationRead: (id: string) => void
 }
@@ -50,7 +60,8 @@ export function SettingsScreen({
   onReset,
   onWipe,
   onAddCard,
-  onImportWallet,
+  onCreateBackup,
+  onRestoreWallet,
   onClearNotifications,
   onMarkNotificationRead,
 }: Props) {
@@ -79,6 +90,70 @@ export function SettingsScreen({
 
   const [catBudgetCat, setCatBudgetCat] = useState<Category>('groceries')
   const [catBudgetVal, setCatBudgetVal] = useState('')
+
+  const [currencyQuery, setCurrencyQuery] = useState('')
+  const currencyOptions = useMemo(() => {
+    const list = searchCurrencies(currencyQuery)
+    if (list.some((currency) => currency.code === state.currency)) return list
+    return [currencyInfo(state.currency), ...list]
+  }, [currencyQuery, state.currency])
+
+  const [backupMode, setBackupMode] = useState<'export' | 'import' | null>(null)
+  const [backupBusy, setBackupBusy] = useState(false)
+  const [backupError, setBackupError] = useState<string | null>(null)
+  const [backupFile, setBackupFile] = useState<{ text: string; name: string } | null>(null)
+
+  const startRestore = async () => {
+    setBackupError(null)
+    const file = await pickBackupFile()
+    if (!file) return
+    if (!looksEncrypted(file.text)) {
+      toast('That file is not a password-protected backup')
+      return
+    }
+    setBackupFile(file)
+    setBackupMode('import')
+  }
+
+  const runBackup = async (passphrase: string) => {
+    setBackupBusy(true)
+    setBackupError(null)
+    try {
+      if (backupMode === 'export') {
+        const snapshot = await onCreateBackup()
+        if (!snapshot) {
+          setBackupError('Unlock was cancelled, so the backup was not created.')
+          return
+        }
+        const text = await encryptBackup(snapshot, passphrase)
+        const filename = `nfc-cardholder-backup-${new Date().toISOString().slice(0, 10)}.json`
+        const saved = await saveBackupFile(filename, text)
+        if (!saved) {
+          setBackupError('The backup was not saved.')
+          return
+        }
+        setBackupMode(null)
+        toast('Encrypted backup saved')
+      } else {
+        if (!backupFile) return
+        const payload = await decryptBackup(backupFile.text, passphrase)
+        const ok = await onRestoreWallet(payload.wallet)
+        if (!ok) {
+          setBackupError('Restore was cancelled.')
+          return
+        }
+        setBackupMode(null)
+        setBackupFile(null)
+        toast('Wallet restored from encrypted backup')
+      }
+    } catch (error) {
+      setBackupError(
+        error instanceof BackupError ? error.message : 'Something went wrong with that backup.',
+      )
+    } finally {
+      setBackupBusy(false)
+    }
+  }
 
   return (
     <div className="screen">
@@ -129,15 +204,30 @@ export function SettingsScreen({
         <div className="panel-row">
           <div>
             <p className="row-label">Currency</p>
-            <p className="row-sub">Display amounts in this currency.</p>
+            <p className="row-sub">Any currency in the world — search by code or name.</p>
           </div>
-          <select className="input" value={state.currency} onChange={(e) => onSetCurrency(e.target.value)}>
-            {CURRENCIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} {c.symbol}
-              </option>
-            ))}
-          </select>
+          <div className="currency-picker">
+            <input
+              className="input"
+              type="search"
+              placeholder="Search currencies…"
+              aria-label="Search currencies"
+              value={currencyQuery}
+              onChange={(event) => setCurrencyQuery(event.target.value)}
+            />
+            <select
+              className="input"
+              value={state.currency}
+              aria-label="Wallet currency"
+              onChange={(e) => onSetCurrency(e.target.value)}
+            >
+              {currencyOptions.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.code} — {c.name} ({c.symbol})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
@@ -392,56 +482,42 @@ export function SettingsScreen({
       <div className="panel">
         <div className="panel-row">
           <div>
-            <p className="row-label">Export wallet</p>
-            <p className="row-sub">Download a JSON backup of cards, passes and activity.</p>
+            <p className="row-label">Create encrypted backup</p>
+            <p className="row-sub">
+              Save cards, passes and activity in one file, locked with a passphrase you choose. Full
+              card numbers are included, so the file needs your fingerprint, face or PIN to unlock
+              them.
+            </p>
           </div>
           <button
             className="pill-btn"
             type="button"
             onClick={() => {
-              const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' })
-              const url = URL.createObjectURL(blob)
-              const a = document.createElement('a')
-              a.href = url
-              a.download = `nfc-cardholder-backup-${new Date().toISOString().slice(0, 10)}.json`
-              document.body.appendChild(a)
-              a.click()
-              document.body.removeChild(a)
-              URL.revokeObjectURL(url)
-              toast('Backup downloaded')
+              setBackupError(null)
+              setBackupMode('export')
             }}
           >
-            Export
+            Create
           </button>
         </div>
         <div className="panel-row">
           <div>
-            <p className="row-label">Import wallet</p>
-            <p className="row-sub">Restore from a backup file (replaces current data).</p>
+            <p className="row-label">Restore from backup</p>
+            <p className="row-sub">
+              Pick an encrypted backup file and enter its passphrase. It replaces the data on this
+              device.
+            </p>
           </div>
-          <label className="pill-btn" style={{ cursor: 'pointer' }}>
-            Import
-            <input
-              type="file"
-              accept="application/json"
-              style={{ display: 'none' }}
-              onChange={async (event) => {
-                const file = event.target.files?.[0]
-                if (!file) return
-                try {
-                  const text = await file.text()
-                  const parsed = JSON.parse(text) as WalletState
-                  if (!parsed || !Array.isArray(parsed.cards)) throw new Error('invalid')
-                  onImportWallet(parsed)
-                  toast('Wallet restored from backup')
-                } catch {
-                  toast('Could not read that backup file')
-                } finally {
-                  event.target.value = ''
-                }
-              }}
-            />
-          </label>
+          <button className="pill-btn" type="button" onClick={() => void startRestore()}>
+            Restore
+          </button>
+        </div>
+        <div className="panel-row">
+          <p className="row-sub">
+            Backups are encrypted with AES-256-GCM using a key derived from your passphrase
+            (PBKDF2-SHA-256, 310,000 rounds). Without the passphrase the file cannot be read or
+            recovered — keep it somewhere safe.
+          </p>
         </div>
       </div>
 
@@ -519,6 +595,22 @@ export function SettingsScreen({
       </div>
 
       {showNfcDiag && <NfcDiagnostics onClose={() => setShowNfcDiag(false)} />}
+
+      {backupMode && (
+        <BackupSheet
+          mode={backupMode}
+          busy={backupBusy}
+          error={backupError}
+          fileName={backupFile?.name}
+          onClose={() => {
+            if (backupBusy) return
+            setBackupMode(null)
+            setBackupError(null)
+            if (backupMode === 'import') setBackupFile(null)
+          }}
+          onSubmit={(passphrase) => void runBackup(passphrase)}
+        />
+      )}
 
       <div className="about">
         <span className="about-brand">NFC Cardholder</span>

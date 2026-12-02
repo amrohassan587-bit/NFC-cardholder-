@@ -1035,6 +1035,21 @@ button {
   border-bottom: none;
 }
 
+.currency-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 190px;
+  max-width: 52%;
+}
+
+@media (max-width: 480px) {
+  .currency-picker {
+    min-width: 150px;
+    max-width: 55%;
+  }
+}
+
 .panel-button {
   background: none;
   border: none;

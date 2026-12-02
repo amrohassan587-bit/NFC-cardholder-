@@ -280,7 +280,10 @@ export interface WalletApi {
   dismissAlert: (id: string) => void
   reset: () => void
   wipe: () => void
-  importState: (next: WalletState) => void
+  /** Unlocks the vault and returns the wallet with the real numbers, for a backup. */
+  collectBackup: () => Promise<WalletState | null>
+  /** Replaces the wallet with a decrypted backup and re-seals it in the vault. */
+  restoreBackup: (next: WalletState) => Promise<boolean>
   updatePass: (id: string, patch: Partial<Omit<Pass, 'id' | 'createdAt'>>) => void
 }
 
@@ -292,6 +295,8 @@ export function useWallet(): WalletApi {
 
   const cardsRef = useRef(state.cards)
   cardsRef.current = state.cards
+  const stateRef = useRef(state)
+  stateRef.current = state
   const sealedRef = useRef(vaultSealed)
   sealedRef.current = vaultSealed
   // Signature of the details already encrypted in the vault, so the app does not
@@ -633,11 +638,66 @@ export function useWallet(): WalletApi {
     setState((prev) => ({ ...emptyWallet(), theme: prev.theme, currency: prev.currency }))
   }, [])
 
-  const importState = useCallback((next: WalletState) => {
+  /** Backup snapshot: prompts once when the vault holds the real card details. */
+  const collectBackup = useCallback(async (): Promise<WalletState | null> => {
+    const current = stateRef.current
+    if (!vaultSupported() || !sealedRef.current) return current
+    const details = await readCardDetails('Unlock your card details to back them up')
+    if (!details) return null
+    const cards = current.cards.map((card) => {
+      const secret = details[card.id]
+      if (!secret) return card
+      return {
+        ...card,
+        number: secret.number || card.number,
+        cvv: secret.cvv || card.cvv,
+        brand: detectBrand(secret.number || card.number),
+      }
+    })
+    return { ...current, cards }
+  }, [])
+
+  /**
+   * Restores a decrypted backup. Card details are encrypted in the Keystore vault
+   * before the restored wallet is written, so a restored card is never left in
+   * plain local storage. Resolves false when the user cancels the prompt.
+   */
+  const restoreBackup = useCallback(async (next: WalletState): Promise<boolean> => {
     const base = seed()
-    setState({ ...base, ...next, defaultCardId: next.defaultCardId !== undefined ? next.defaultCardId : base.defaultCardId })
-    if (sealedRef.current) void sealNow(next.cards, 'Save imported card details')
-  }, [sealNow])
+    const cards = (next.cards ?? []).map((card) => ({
+      ...card,
+      brand: card.brand ?? detectBrand(card.number),
+    }))
+    const ids = new Set(cards.map((card) => card.id))
+    const merged: WalletState = {
+      ...base,
+      ...next,
+      cards,
+      defaultCardId:
+        next.defaultCardId && ids.has(next.defaultCardId)
+          ? next.defaultCardId
+          : (cards[0]?.id ?? null),
+      transactions: (next.transactions ?? []).filter((txn) => ids.has(txn.cardId)),
+      passes: next.passes ?? [],
+      categoryBudgets: next.categoryBudgets ?? [],
+      dismissedAlerts: next.dismissedAlerts ?? [],
+      notifications: next.notifications ?? [],
+    }
+    if (vaultSupported()) {
+      const ok = await sealCardDetails(cards, 'Encrypt the card details in this backup')
+      if (!ok) return false
+      const stale = stateRef.current.cards
+        .map((card) => card.id)
+        .filter((id) => !ids.has(id))
+      if (stale.length > 0) void forgetCardSecrets(stale)
+      savedSignature.current = sensitiveSignature(cards)
+      setVaultSealed(true)
+      setVaultLocked(false)
+      setVaultRevision((n) => n + 1)
+    }
+    setState(merged)
+    return true
+  }, [])
 
   return {
     state,
@@ -672,6 +732,7 @@ export function useWallet(): WalletApi {
     dismissAlert,
     reset,
     wipe,
-    importState,
+    collectBackup,
+    restoreBackup,
   }
 }

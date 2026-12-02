@@ -10,12 +10,12 @@ shipped as an installable **Android APK** as well as a normal website.
 
 ## Try it
 
-**Android APK v1.9.0 (no build tools needed):**
+**Android APK v1.10.0 (no build tools needed):**
 
-[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.9.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@dfacd69/apk/nfc-cardholder-1.9.0-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.10.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.10.0-debug.apk)
 
 Download link:
-**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@dfacd69/apk/nfc-cardholder-1.9.0-debug.apk**
+**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.10.0-debug.apk**
 
 6.3 MB · Android 5.1+ (minSdk 22, targetSdk 34)
 
@@ -23,7 +23,7 @@ Download link:
 > generic binary (`application/octet-stream`) and some phone browsers open a blank tab instead
 > of saving it; the CDN link is sent as `application/vnd.android.package-archive`, so the
 > browser downloads it as a file. The APK in the repo is
-> `apk/nfc-cardholder-1.9.0-debug.apk` — if a link ever fails, open that file on GitHub and
+> `apk/nfc-cardholder-1.10.0-debug.apk` — if a link ever fails, open that file on GitHub and
 > press **Download raw file**.
 
 To install: open the link on your phone, download the file, then tap it. Android will ask you
@@ -59,8 +59,10 @@ npm run dev      # http://localhost:3000
 **Cards**
 
 - Swipeable card carousel with dot indicators and animated card faces
-- Add a card with live formatting, brand detection (Visa, Mastercard, Amex, Discover),
-  Luhn check and expiry validation
+- Add a card **from any country**: live formatting, brand detection (Visa, Mastercard, Amex,
+  Discover, JCB, UnionPay, Maestro, Mir, Elo, RuPay and a generic fallback), 12–19 digit
+  numbers, the Luhn checksum as an advisory instead of a hard block, `MM/YY` or `MM/YYYY`
+  expiry and an optional CVV
 - **Scan a card with the camera**: the phone photographs the front of the card, reads it with
   ML Kit, and fills in the number, expiry and name on the card (the CVV is never printed on
   the card, so you type it in). The photo is deleted as soon as it has been read.
@@ -98,6 +100,10 @@ npm run dev      # http://localhost:3000
 
 - Name on the wallet (used for initials and the demo cardholder)
 - Dark / light theme, applied instantly and remembered
+- **Any currency in the world**: searchable ISO 4217 picker (USD, EUR, NGN, INR, JPY, KWD…)
+  with the currency's own decimals
+- **Encrypted backup and restore**: one passphrase-protected file holding cards, passes and
+  activity, so a reinstalled app can get everything back
 - NFC availability indicator
 - Reset wallet back to the demo data
 
@@ -109,6 +115,17 @@ face first and offers the PIN only from the `Use PIN` button. Each card's cipher
 in its own entry, so removing a card deletes its encrypted number and CVV immediately, with
 no prompt. There is no account, no server and no network calls. The first launch seeds two
 demo cards, two passes and six transactions.
+
+**Encrypted backup.** Settings → Backup creates a single `.json` file that is AES-256-GCM
+encrypted with a key derived from the passphrase you type (PBKDF2-HMAC-SHA256, 310,000
+iterations, random 16-byte salt and 12-byte IV per export). The full card numbers and CVVs
+from the Keystore vault are included, so the app asks for your fingerprint, face or PIN once
+before writing the file. Nothing readable is left in the file — the envelope holds only the
+KDF parameters and the ciphertext. Restoring asks for the passphrase, decrypts on the phone,
+replaces the wallet and immediately re-encrypts the card details into the Keystore vault.
+On the phone the system file picker chooses where the file is saved (Downloads, Drive, SD
+card); in a browser it downloads normally. Without the passphrase the backup cannot be
+recovered by you or by anyone else.
 
 **Native Android behaviour (APK)**
 
@@ -147,7 +164,8 @@ demo cards, two passes and six transactions.
 │   ├── nfc-cardholder-1.6.0-debug.apk   previous debug APK
 │   ├── nfc-cardholder-1.7.0-debug.apk   previous debug APK
 │   ├── nfc-cardholder-1.8.0-debug.apk   previous debug APK
-│   └── nfc-cardholder-1.9.0-debug.apk   prebuilt debug APK (camera scan, vault cleanup)
+│   ├── nfc-cardholder-1.9.0-debug.apk   previous debug APK
+│   └── nfc-cardholder-1.10.0-debug.apk  prebuilt debug APK (encrypted backup, all currencies)
 ├── android/                             Capacitor Android project (Gradle)
 ├── docs/
 │   ├── icon-1024.png                    app icon source
@@ -161,6 +179,7 @@ demo cards, two passes and six transactions.
 │   ├── components/
 │   │   ├── AddCardSheet.tsx             add-card form + validation
 │   │   ├── AddPassSheet.tsx             add-pass form
+│   │   ├── BackupSheet.tsx              passphrase sheet for backup and restore
 │   │   ├── Barcode.tsx                  generated barcode
 │   │   ├── CardCarousel.tsx             swipeable card deck
 │   │   ├── CardDetailsSheet.tsx         card actions and stats
@@ -177,7 +196,9 @@ demo cards, two passes and six transactions.
 │   │   ├── ActivityScreen.tsx           transaction list and totals
 │   │   └── SettingsScreen.tsx           profile, theme, reset
 │   └── lib/
+│       ├── backup.ts                    passphrase-encrypted export/restore (Web Crypto)
 │       ├── cards.ts                     card formatting, validation, themes, currency
+│       ├── currencies.ts                full ISO 4217 currency list and formatting
 │       ├── native.ts                    Android back button stack, status bar theming
 │       ├── biometric.ts                 fingerprint / face / PIN unlock helpers
 │       ├── cardScan.ts                  camera card scanner bridge (CameraX + ML Kit)
@@ -199,7 +220,7 @@ demo cards, two passes and six transactions.
 | `npm run build` | Type-check (`tsc --noEmit`) and build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run android:sync` | Build the web bundle and copy it into the Android project |
-| `npm run android:apk` | Assemble a debug APK with Gradle (v1.9.0, versionCode 13) |
+| `npm run android:apk` | Assemble a debug APK with Gradle (v1.10.0, versionCode 14) |
 
 ## Building the APK
 
@@ -228,7 +249,7 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   tab bar, Activity and Settings in both themes. No horizontal overflow.
 - Below 720 px tall the pay overlay compacts so the action buttons stay above the fold
   (checked at 360 × 640).
-- The APK builds (v1.8.0, versionCode 12, `com.nfccardholder.app`) and is debug-signed with
+- The APK builds (v1.10.0, versionCode 14, `com.nfccardholder.app`) and is debug-signed with
   both v1 and v2 signatures, and contains the same web bundle
   (`assets/public/index.html` + assets).
 - `@capacitor/app` and `@capacitor/status-bar` are compiled into the APK, which is what the
@@ -268,6 +289,18 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   a combined "biometric OR device credential" prompt is what some phones open directly on the
   PIN page, so the PIN is only reached through the `Use PIN` button (or automatically when the
   phone reports no usable biometric).
+- A fifth plugin (`BackupPlugin.java`) hands the encrypted file to Android's Storage Access
+  Framework (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`), so the user picks where a
+  backup is saved and which file to restore, with no storage permission. It is registered in
+  `MainActivity` and appears in the APK's dex.
+- The encrypted backup round-trips correctly outside the app UI: encrypt → decrypt returns the
+  same wallet (including a UnionPay card and a non-ASCII holder), the file contains no card
+  number, nickname or currency string, a wrong passphrase is rejected, a modified ciphertext
+  is rejected by the GCM tag, and a plain-text JSON backup is refused with an explanatory
+  message. Two exports of the same wallet differ because each uses a fresh salt and IV.
+- `npm run build` and `assembleDebug` both pass for 1.10.0; `aapt` reports versionCode 14 /
+  versionName 1.10.0, and the web bundle inside the APK contains the backup, currency-search
+  and worldwide-card strings.
 
 ## Limitations
 
@@ -288,6 +321,10 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   screen cannot decrypt a sealed vault; the app keeps the details in memory for that session
   and reports that they were not encrypted.
 - "Ask before paying" in Settings gates tap-to-pay behind the phone's own prompt: fingerprint or face unlock first, with the device PIN available from the `Use PIN` button. On the web build it is a no-op pass-through. The wallet auto-lock uses the same prompt.
+- **The backup passphrase cannot be recovered.** If it is lost, the encrypted file is
+  permanently unreadable; the file also contains the full card numbers (encrypted), so treat
+  it like the cards themselves. The system save/open dialogs have not been exercised on a
+  real device — only the build and the encryption itself are verified here.
 - The APK is debug-signed and not Play-Store ready; release builds need your own keystore.
 - **Camera scanning** uses the Play Services ML Kit text recogniser, so the OCR model is
   downloaded by Google Play services the first time you scan (the APK stays small). Phones

@@ -225,10 +225,15 @@ function WalletApp() {
             toast('All data deleted — you can start over')
           }}
           onAddCard={() => setAddCardOpen(true)}
-          onImportWallet={(next) => {
-            wallet.importState(next)
-            setIndex(0)
-            toast('Wallet imported')
+          onCreateBackup={wallet.collectBackup}
+          onRestoreWallet={async (next) => {
+            const ok = await wallet.restoreBackup(next)
+            if (ok) {
+              setIndex(0)
+              setCardOpenId(null)
+              setPassOpenId(null)
+            }
+            return ok
           }}
           onClearNotifications={wallet.clearNotifications}
           onMarkNotificationRead={wallet.markNotificationRead}

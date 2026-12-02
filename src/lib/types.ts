@@ -13,9 +13,20 @@ export type Category =
 
 export type PassKind = 'loyalty' | 'ticket' | 'gift'
 
-export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'JPY' | 'CAD' | 'AUD' | 'CHF' | 'INR'
+export type CurrencyCode = string
 
-export type CardBrand = 'visa' | 'mastercard' | 'amex' | 'discover' | 'card'
+export type CardBrand =
+  | 'visa'
+  | 'mastercard'
+  | 'amex'
+  | 'discover'
+  | 'jcb'
+  | 'unionpay'
+  | 'maestro'
+  | 'mir'
+  | 'elo'
+  | 'rupay'
+  | 'card'
 
 export interface WalletCard {
   id: string

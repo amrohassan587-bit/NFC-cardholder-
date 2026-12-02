@@ -201,7 +201,7 @@ function WalletApp() {
           onIndexChange={setIndex}
           onOpenCard={(card) => setCardOpenId(card.id)}
           onOpenPass={(pass) => setPassOpenId(pass.id)}
-          onTapToPay={() => startTap()}
+          onTapToPay={() => startTap(state.cards[Math.min(index, state.cards.length - 1)])}
           onAddCard={() => setAddCardOpen(true)}
           onAddPass={savePass}
           onOpenSettings={() => setTab('settings')}

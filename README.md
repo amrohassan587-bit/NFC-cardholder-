@@ -72,6 +72,8 @@ npm run dev      # http://localhost:3000
   expiry and cardholder name when the chip exposes them. Cards whose bank encrypts the PAN
   (most credit and debit cards) still report their scheme, and the sheet says so instead of
   pretending it read a number — the camera or the keyboard is always available as a fallback.
+  The add-card sheet also has an opt-in **Log raw APDUs** checkbox that shows the full
+  command/response transcript in-app and in `adb logcat`, for diagnosing a specific card.
 - Six card themes (Obsidian, Azure, Mint, Ember, Violet, Gold) picked when adding a card
 - Card details sheet: masked number, holder, expiry, CVV reveal, monthly spend and
   transaction count for that card

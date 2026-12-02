@@ -44,6 +44,7 @@ public class CardReaderPlugin extends Plugin {
     private PluginCall pending;
     private boolean listening;
     private boolean settled;
+    private Boolean pendingDebug;
 
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -58,7 +59,8 @@ public class CardReaderPlugin extends Plugin {
         // several times while it stays on the phone.
         listening = false;
         Log.d(TAG, "tag discovered");
-        ReadOutcome outcome = EmvReader.read(tag);
+        boolean debug = Boolean.TRUE.equals(pendingDebug);
+        ReadOutcome outcome = EmvReader.read(tag, debug);
         main.post(() -> finish(outcome, null));
     };
 
@@ -86,6 +88,7 @@ public class CardReaderPlugin extends Plugin {
         }
 
         pending = call;
+        pendingDebug = call.getBoolean("debug");
         settled = false;
         listening = true;
         main.postDelayed(timeout, READ_TIMEOUT_MS);
@@ -136,6 +139,7 @@ public class CardReaderPlugin extends Plugin {
 
         PluginCall call = pending;
         pending = null;
+        pendingDebug = null;
         if (call == null) return;
 
         JSObject result = new JSObject();
@@ -200,6 +204,7 @@ public class CardReaderPlugin extends Plugin {
         String expiry = "";
         String holder = "";
         final List<String> technologies = new ArrayList<>();
+        final List<String> transcript = new ArrayList<>();
         boolean paymentCard;
         boolean protectedNumber;
 
@@ -219,6 +224,13 @@ public class CardReaderPlugin extends Plugin {
                 JSArray tech = new JSArray();
                 for (String t : technologies) tech.put(t);
                 out.put("technologies", tech);
+            } catch (Exception ignored) {
+                /* optional */
+            }
+            try {
+                JSArray log = new JSArray();
+                for (String line : transcript) log.put(line);
+                out.put("transcript", log);
             } catch (Exception ignored) {
                 /* optional */
             }
@@ -243,7 +255,7 @@ public class CardReaderPlugin extends Plugin {
     private static final class EmvReader {
         private static final String PPSE = "325041592E5359532E4444463031"; // 2PAY.SYS.DDF01
 
-        static ReadOutcome read(Tag tag) {
+        static ReadOutcome read(Tag tag, boolean debug) {
             ReadOutcome out = new ReadOutcome();
             try {
                 byte[] id = tag.getId();
@@ -270,7 +282,8 @@ public class CardReaderPlugin extends Plugin {
                 byte[] historical = iso.getHistoricalBytes();
                 if (historical != null) out.historical = hex(historical);
 
-                byte[] ppseResponse = transceiveQuietly(iso, selectByName(hexToBytes(PPSE)));
+                List<String> transcript = new ArrayList<>();
+                byte[] ppseResponse = apdu(iso, selectByName(hexToBytes(PPSE)), debug, transcript);
                 if (!isOk(ppseResponse)) {
                     Log.d(TAG, "PPSE not supported");
                     return out;
@@ -284,8 +297,9 @@ public class CardReaderPlugin extends Plugin {
                 // Some cards expose both a credit and a debit AID.
                 for (byte[] candidate : aids) {
                     if (!out.number.isEmpty()) break;
-                    tryAid(iso, candidate, out);
+                    tryAid(iso, candidate, debug, transcript, out);
                 }
+                out.transcript.addAll(transcript);
 
                 if (out.paymentCard && out.number.isEmpty()) out.protectedNumber = true;
             } catch (Exception e) {
@@ -302,36 +316,36 @@ public class CardReaderPlugin extends Plugin {
 
         /** Tries one application: select, GPO, then AFL records and a small
          *  record sweep. Returns true if any record was readable. */
-        private static boolean tryAid(IsoDep iso, byte[] aid, ReadOutcome out) {
+        private static boolean tryAid(IsoDep iso, byte[] aid, boolean debug, List<String> transcript, ReadOutcome out) {
             out.aid = hex(aid);
             out.scheme = schemeForAid(out.aid);
             out.paymentCard = true;
             Log.d(TAG, "trying AID " + out.aid + " (" + out.scheme + ")");
 
-            byte[] selectAid = transceiveQuietly(iso, selectByName(aid));
+            byte[] selectAid = apdu(iso, selectByName(aid), debug, transcript);
             if (!isOk(selectAid)) return false;
 
             List<byte[]> pdols = new ArrayList<>();
             findTag(parseTlv(data(selectAid)), 0x9F38, pdols);
 
             byte[] gpo;
-            if (pdols.isEmpty()) {
-                gpo = transceiveQuietly(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }));
-            } else {
+                                if (pdols.isEmpty()) {
+                        gpo = apdu(iso, gpoCommand(new byte[] { (byte) 0x83, 0x00 }), debug, transcript);
+                    } else {
                 byte[] pdolData = fillPdol(pdols.get(0));
                 byte[] commandData = new byte[2 + aid.length + pdolData.length];
                 commandData[0] = (byte) 0x83;
                 commandData[1] = (byte) (aid.length + pdolData.length);
                 System.arraycopy(aid, 0, commandData, 2, aid.length);
                 System.arraycopy(pdolData, 0, commandData, 2 + aid.length, pdolData.length);
-                gpo = transceiveQuietly(iso, gpoCommand(commandData));
+                                        gpo = apdu(iso, gpoCommand(commandData), debug, transcript);
             }
 
             boolean anyRecord = false;
             if (isOk(gpo)) {
                 List<byte[]> afls = new ArrayList<>();
                 findTag(parseTlv(data(gpo)), 0x94, afls);
-                if (!afls.isEmpty()) anyRecord = readAfl(iso, afls.get(0), out);
+                if (!afls.isEmpty()) anyRecord = readAfl(iso, afls.get(0), debug, transcript, out);
             } else {
                 Log.d(TAG, "GPO rejected for " + out.aid);
             }
@@ -339,7 +353,7 @@ public class CardReaderPlugin extends Plugin {
             if (out.number.isEmpty()) {
                 for (int sfi = 1; sfi <= 3 && out.number.isEmpty(); sfi++) {
                     for (int record = 1; record <= 5 && out.number.isEmpty(); record++) {
-                        byte[] response = transceiveQuietly(iso, readRecord(record, sfi));
+                        byte[] response = apdu(iso, readRecord(record, sfi), debug, transcript);
                         if (isOk(response)) collect(parseTlv(data(response)), out);
                     }
                 }
@@ -348,7 +362,7 @@ public class CardReaderPlugin extends Plugin {
         }
 
         /** Walks the application file locator and reads each listed record. */
-        private static boolean readAfl(IsoDep iso, byte[] afl, ReadOutcome out) {
+        private static boolean readAfl(IsoDep iso, byte[] afl, boolean debug, List<String> transcript, ReadOutcome out) {
             boolean any = false;
             for (int i = 0; i + 3 < afl.length; i += 4) {
                 int sfi = (afl[i] & 0xFF) >> 3;
@@ -356,7 +370,7 @@ public class CardReaderPlugin extends Plugin {
                 int last = afl[i + 2] & 0xFF;
                 if (sfi == 0 || first == 0) continue;
                 for (int record = first; record <= last; record += 1) {
-                    byte[] response = transceiveQuietly(iso, readRecord(record, sfi));
+                    byte[] response = apdu(iso, readRecord(record, sfi), debug, transcript);
                     if (!isOk(response)) continue;
                     any = true;
                     collect(parseTlv(data(response)), out);
@@ -512,6 +526,17 @@ public class CardReaderPlugin extends Plugin {
             } catch (Exception e) {
                 return null;
             }
+        }
+
+        /** Transceive plus, when debug is on, a raw APDU line in the transcript. */
+        private static byte[] apdu(IsoDep iso, byte[] command, boolean debug, List<String> transcript) {
+            byte[] response = transceiveQuietly(iso, command);
+            if (debug) {
+                String line = ">> " + hex(command) + "\n<< " + (response == null ? "<exception>" : hex(response));
+                transcript.add(line);
+                Log.d(TAG, line.replace("\n", "  "));
+            }
+            return response;
         }
 
         private static boolean isOk(byte[] response) {

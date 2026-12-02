@@ -25,10 +25,12 @@ export interface NfcCardRead {
   /** Human-readable explanation of what was and was not read. */
   message?: string
   error?: string
+  /** Raw APDU transcript, only when debug was requested. */
+  transcript?: string[]
 }
 
 interface CardReaderPlugin {
-  readCard(): Promise<NfcCardRead>
+  readCard(options?: { debug?: boolean }): Promise<NfcCardRead>
   cancelRead(): Promise<void>
 }
 
@@ -43,7 +45,7 @@ export function nfcCardReadSupported(): boolean {
  * Turns on the NFC reader, waits for a card and resolves with whatever the
  * card exposes. Never throws: inspect `ok`, `error` and `message`.
  */
-export async function readCardWithNfc(): Promise<NfcCardRead> {
+export async function readCardWithNfc(options?: { debug?: boolean }): Promise<NfcCardRead> {
   if (!Capacitor.isNativePlatform()) {
     return {
       ok: false,
@@ -52,7 +54,7 @@ export async function readCardWithNfc(): Promise<NfcCardRead> {
     }
   }
   try {
-    return await NativeCardReader.readCard()
+    return await NativeCardReader.readCard({ debug: Boolean(options?.debug) })
   } catch {
     return {
       ok: false,

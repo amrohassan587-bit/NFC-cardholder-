@@ -46,6 +46,8 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
   const [scanNote, setScanNote] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [nfcNote, setNfcNote] = useState<string | null>(null)
+  const [debug, setDebug] = useState(false)
+  const [transcript, setTranscript] = useState<string[] | null>(null)
 
   // Never leave Android reader mode on when the sheet closes mid-read.
   useEffect(() => () => { void cancelNfcCardRead() }, [])
@@ -121,8 +123,10 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
       return
     }
     setReading(true)
-    const result = await readCardWithNfc()
+    setTranscript(null)
+    const result = await readCardWithNfc({ debug })
     setReading(false)
+    if (result.transcript && result.transcript.length > 0) setTranscript(result.transcript)
     if (!result.ok) {
       const message = nfcReadError(result.error)
       if (message) setNfcNote(message)
@@ -209,7 +213,21 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
               <button className="secondary-btn" type="button" onClick={() => void readNfc()}>
                 <ContactlessIcon size={16} /> Read card with NFC
               </button>
+              <label className="nfc-debug-toggle">
+                <input
+                  type="checkbox"
+                  checked={debug}
+                  onChange={(event) => setDebug(event.target.checked)}
+                />
+                <span>Log raw APDUs (debug)</span>
+              </label>
               {(nfcNote || scanNote) && <span className="hint">{nfcNote || scanNote}</span>}
+              {transcript && transcript.length > 0 && (
+                <details className="nfc-transcript" open>
+                  <summary>Raw APDU log ({transcript.length} commands)</summary>
+                  <pre>{transcript.join('\n\n')}</pre>
+                </details>
+              )}
             </div>
           )}
         </div>

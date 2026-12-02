@@ -20,6 +20,10 @@ interface Props {
   onSetAutoLockMinutes: (value: number) => void
   onSetTravelMode: (value: boolean) => void
   onSetCurrency: (value: string) => void
+  vaultLocked: boolean
+  vaultSealed: boolean
+  onLockVault: () => void
+  onSealVault: () => Promise<boolean>
   onReset: () => void
   onWipe: () => void
   onAddCard: () => void
@@ -39,6 +43,10 @@ export function SettingsScreen({
   onSetAutoLockMinutes,
   onSetTravelMode,
   onSetCurrency,
+  vaultLocked,
+  vaultSealed,
+  onLockVault,
+  onSealVault,
   onReset,
   onWipe,
   onAddCard,
@@ -153,6 +161,39 @@ export function SettingsScreen({
           >
             <span className="knob" />
           </button>
+        </div>
+        <div className="panel-row">
+          <div className="row-lead">
+            <LockIcon size={20} />
+            <div>
+              <p className="row-label">Card details vault</p>
+              <p className="row-sub">
+                {vaultSealed
+                  ? `Card numbers and CVVs are encrypted with a key in this phone's Android Keystore. ${
+                      vaultLocked ? 'Locked — unlock with fingerprint, face or PIN.' : 'Unlocked for this session.'
+                    }`
+                  : 'Card details are still in plain local storage. Protect them with your fingerprint, face or PIN.'}
+              </p>
+            </div>
+          </div>
+          {vaultSealed ? (
+            !vaultLocked && (
+              <button className="pill-btn" type="button" onClick={onLockVault}>
+                Lock now
+              </button>
+            )
+          ) : (
+            <button
+              className="pill-btn"
+              type="button"
+              onClick={async () => {
+                const ok = await onSealVault()
+                toast(ok ? 'Card details encrypted' : 'Encryption cancelled')
+              }}
+            >
+              Protect
+            </button>
+          )}
         </div>
         <div className="panel-row">
           <div className="row-lead">

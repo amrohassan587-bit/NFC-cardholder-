@@ -10,20 +10,20 @@ shipped as an installable **Android APK** as well as a normal website.
 
 ## Try it
 
-**Android APK v1.7.0 (no build tools needed):**
+**Android APK v1.8.0 (no build tools needed):**
 
-[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.7.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.7.0-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.8.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.8.0-debug.apk)
 
 Download link:
-**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.7.0-debug.apk**
+**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@main/apk/nfc-cardholder-1.8.0-debug.apk**
 
-4.9 MB · Android 5.1+ (minSdk 22, targetSdk 34)
+5.1 MB · Android 5.1+ (minSdk 22, targetSdk 34)
 
 > Use the download link above, not GitHub's file page. GitHub's raw URL serves the APK as a
 > generic binary (`application/octet-stream`) and some phone browsers open a blank tab instead
 > of saving it; the CDN link is sent as `application/vnd.android.package-archive`, so the
 > browser downloads it as a file. The APK in the repo is
-> `apk/nfc-cardholder-1.7.0-debug.apk` — if a link ever fails, open that file on GitHub and
+> `apk/nfc-cardholder-1.8.0-debug.apk` — if a link ever fails, open that file on GitHub and
 > press **Download raw file**.
 
 To install: open the link on your phone, download the file, then tap it. Android will ask you
@@ -97,8 +97,11 @@ npm run dev      # http://localhost:3000
 - NFC availability indicator
 - Reset wallet back to the demo data
 
-Everything is stored in `localStorage` under `nfc-cardholder.v1` — no account, no server,
-no network calls. The first launch seeds two demo cards, two passes and six transactions.
+Wallet state lives in `localStorage` under `nfc-cardholder.v1`, but **card numbers and CVVs
+are not stored there**: they are AES-GCM encrypted with a key that never leaves the Android
+Keystore, and only the brand and last four digits stay in local storage. Reading them back
+requires a fingerprint, face or PIN prompt. There is no account, no server and no network
+calls. The first launch seeds two demo cards, two passes and six transactions.
 
 **Native Android behaviour (APK)**
 
@@ -111,9 +114,11 @@ no network calls. The first launch seeds two demo cards, two passes and six tran
   `env(safe-area-inset-*)` on the screen padding, tab bar, sheets, pass view and pay overlay
 - The **keyboard** resizes the layout (`adjustResize` + `interactive-widget=resizes-content`)
   so form fields in the add-card sheet stay visible while typing
-- **Native NFC**: the APK reads tags through the phone's NFC adapter (foreground dispatch)
-  instead of relying on the WebView's Web NFC, so tapping a real tag registers the payment;
-  devices without NFC, or with NFC disabled, fall back to “Simulate a tap”
+- **Native NFC**: the APK talks to the NFC chip inside the phone through Android **reader
+  mode**, instead of relying on the WebView's Web NFC, so tapping a real tag registers the
+  payment; reader mode reconnects automatically when the app comes back from the background
+  or from the NFC settings screen. Devices without NFC, or with NFC disabled, fall back to
+  “Simulate a tap”
 
 ## Tech stack
 
@@ -133,7 +138,8 @@ no network calls. The first launch seeds two demo cards, two passes and six tran
 │   ├── nfc-cardholder-1.4.0-debug.apk   previous debug APK
 │   ├── nfc-cardholder-1.5.0-debug.apk   previous debug APK
 │   ├── nfc-cardholder-1.6.0-debug.apk   previous debug APK
-│   └── nfc-cardholder-1.7.0-debug.apk   prebuilt debug APK (NFC diagnostics, biometric pay unlock)
+│   ├── nfc-cardholder-1.7.0-debug.apk   previous debug APK
+│   └── nfc-cardholder-1.8.0-debug.apk   prebuilt debug APK (Keystore-encrypted card vault)
 ├── android/                             Capacitor Android project (Gradle)
 ├── docs/
 │   ├── icon-1024.png                    app icon source
@@ -167,6 +173,7 @@ no network calls. The first launch seeds two demo cards, two passes and six tran
 │       ├── native.ts                    Android back button stack, status bar theming
 │       ├── biometric.ts                 fingerprint / face / PIN unlock helpers
 │       ├── nfc.ts                       reader-mode NFC listener, diagnostics, Web NFC fallback
+│       ├── secureVault.ts               Keystore-encrypted card details bridge
 │       ├── store.ts                     wallet state, persistence and seed data
 │       ├── types.ts                     shared types
 │       └── ui.ts                        date and text helpers
@@ -183,7 +190,7 @@ no network calls. The first launch seeds two demo cards, two passes and six tran
 | `npm run build` | Type-check (`tsc --noEmit`) and build to `dist/` |
 | `npm run preview` | Serve the production build |
 | `npm run android:sync` | Build the web bundle and copy it into the Android project |
-| `npm run android:apk` | Assemble a debug APK with Gradle (v1.7.0, versionCode 11) |
+| `npm run android:apk` | Assemble a debug APK with Gradle (v1.8.0, versionCode 12) |
 
 ## Building the APK
 
@@ -212,7 +219,7 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   tab bar, Activity and Settings in both themes. No horizontal overflow.
 - Below 720 px tall the pay overlay compacts so the action buttons stay above the fold
   (checked at 360 × 640).
-- The APK builds (v1.7.0, versionCode 11, `com.nfccardholder.app`) and is debug-signed with
+- The APK builds (v1.8.0, versionCode 12, `com.nfccardholder.app`) and is debug-signed with
   both v1 and v2 signatures, and contains the same web bundle
   (`assets/public/index.html` + assets).
 - `@capacitor/app` and `@capacitor/status-bar` are compiled into the APK, which is what the
@@ -231,6 +238,14 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   only offers the device PIN as an explicit fallback (`Use PIN`), so paying no longer lands
   on a password page. `getMethods` reports which of face, fingerprint and PIN are set up, and
   the pay sheet does not start NFC listening until the user is verified.
+- A third plugin (`SecureVaultPlugin.java`) encrypts card numbers and CVVs with **AES-256-GCM**
+  using a key generated inside the **Android Keystore**. The key is created with
+  `setUserAuthenticationRequired(true)`, so every save, reveal and unlock goes through
+  `BiometricPrompt` (fingerprint / face; device PIN where no biometric is enrolled) and the
+  decryption window is only 30 seconds. Local storage keeps just the brand and last four
+  digits (`nfc-cardholder.vault.v1` marks that the rest is sealed), and **Delete all data**
+  removes both the ciphertext and the Keystore key. The existing plain-text cards are moved
+  into the vault automatically on the first launch after updating.
 
 ## Limitations
 
@@ -241,9 +256,15 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   on any NFC-capable device; on devices without NFC (or with NFC turned off) the app falls
   back to “Simulate a tap”. Reading a real tag in the browser build still needs Chrome on
   Android over HTTPS.
-- Data lives in `localStorage` only. Settings → Wallet → **Delete all data** erases every
-  card, pass and payment on the device and leaves a blank wallet; **Reset to demo data**
-  puts the sample cards back.
+- Wallet state lives on the device. Card numbers and CVVs are only stored in the
+  Keystore-encrypted vault, and local storage keeps the last four digits. Settings → Wallet →
+  **Delete all data** erases every card, pass and payment, the vault ciphertext and its
+  Keystore key, and leaves a blank wallet; **Reset to demo data** puts the sample cards back.
+  On the **web build** there is no Android Keystore, so card details fall back to local
+  storage there (the encrypted vault is APK-only).
+- The vault needs the phone to have a fingerprint, face or PIN set up. A phone with no lock
+  screen cannot decrypt a sealed vault; the app keeps the details in memory for that session
+  and reports that they were not encrypted.
 - "Ask before paying" in Settings gates tap-to-pay behind the phone's own prompt: fingerprint or face unlock first, with the device PIN available from the `Use PIN` button. On the web build it is a no-op pass-through. The wallet auto-lock uses the same prompt.
 - The APK is debug-signed and not Play-Store ready; release builds need your own keystore.
 - Not tested on a physical Android device: the APK was compiled, signed and inspected here,

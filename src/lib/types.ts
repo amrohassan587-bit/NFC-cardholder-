@@ -15,13 +15,19 @@ export type PassKind = 'loyalty' | 'ticket' | 'gift'
 
 export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'JPY' | 'CAD' | 'AUD' | 'CHF' | 'INR'
 
+export type CardBrand = 'visa' | 'mastercard' | 'amex' | 'discover' | 'card'
+
 export interface WalletCard {
   id: string
   nickname: string
   holder: string
+  /** Full number in memory; only the last four digits are written to local storage. */
   number: string
   expiry: string
+  /** CVV in memory only; never written to local storage. */
   cvv: string
+  /** Brand kept in plain text so a sealed card still shows the right logo. */
+  brand?: CardBrand
   theme: ThemeKey
   frozen: boolean
   createdAt: number

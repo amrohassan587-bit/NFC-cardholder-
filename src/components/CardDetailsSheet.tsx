@@ -13,6 +13,9 @@ interface Props {
   privacyMode?: boolean
   monthSpend: number
   txnCount: number
+  /** True when the encrypted vault still has to be unlocked before numbers show. */
+  vaultLocked?: boolean
+  onUnlockVault: (reason?: string) => Promise<boolean>
   onClose: () => void
   onFreeze: () => void
   onSetDefault: () => void
@@ -27,6 +30,8 @@ export function CardDetailsSheet({
   privacyMode,
   monthSpend,
   txnCount,
+  vaultLocked,
+  onUnlockVault,
   onClose,
   onFreeze,
   onSetDefault,
@@ -35,6 +40,7 @@ export function CardDetailsSheet({
 }: Props) {
   const [revealed, setRevealed] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [unlocking, setUnlocking] = useState(false)
   const toast = useToast()
 
   useEffect(() => {
@@ -43,7 +49,32 @@ export function CardDetailsSheet({
     return () => window.clearTimeout(timer)
   }, [revealed])
 
+  // Decrypt (fingerprint / face / PIN) before the first reveal of this visit.
+  const reveal = async () => {
+    if (revealed) {
+      setRevealed(false)
+      return
+    }
+    if (vaultLocked) {
+      setUnlocking(true)
+      try {
+        const ok = await onUnlockVault('Reveal your card details')
+        if (!ok) {
+          toast('Unlock cancelled')
+          return
+        }
+      } finally {
+        setUnlocking(false)
+      }
+    }
+    setRevealed(true)
+  }
+
   const copy = async (value: string, what: string) => {
+    if (!revealed) {
+      toast('Reveal the details first')
+      return
+    }
     try {
       await navigator.clipboard.writeText(value)
       toast(`${what} copied`)
@@ -59,8 +90,8 @@ export function CardDetailsSheet({
       </div>
 
       <div className="detail-actions-top">
-        <button className="pill-btn" type="button" onClick={() => setRevealed((v) => !v)}>
-          {revealed ? 'Hide details' : 'Show card details'}
+        <button className="pill-btn" type="button" onClick={reveal} disabled={unlocking}>
+          {unlocking ? 'Unlocking…' : revealed ? 'Hide details' : 'Show card details'}
         </button>
         <span className="detail-badge">{isDefault ? 'Default card' : 'Active card'}</span>
       </div>
@@ -81,6 +112,7 @@ export function CardDetailsSheet({
               className="icon-btn icon-btn-sm"
               type="button"
               aria-label="Copy card number"
+              disabled={!revealed}
               onClick={() => copy(card.number, 'Card number')}
             >
               <CopyIcon size={16} />
@@ -95,6 +127,7 @@ export function CardDetailsSheet({
               className="icon-btn icon-btn-sm"
               type="button"
               aria-label="Copy expiry"
+              disabled={!revealed}
               onClick={() => copy(card.expiry, 'Expiry')}
             >
               <CopyIcon size={16} />
@@ -109,6 +142,7 @@ export function CardDetailsSheet({
               className="icon-btn icon-btn-sm"
               type="button"
               aria-label="Copy CVV"
+              disabled={!revealed}
               onClick={() => copy(card.cvv, 'CVV')}
             >
               <CopyIcon size={16} />
@@ -165,8 +199,9 @@ export function CardDetailsSheet({
       )}
 
       <p className="fine-print">
-        Card data stays on this device in local storage. Freezing only affects payments made from
-        this app.
+        Card numbers and CVVs are encrypted with a key held in this phone's Android Keystore and
+        unlocked with your fingerprint, face or PIN. Freezing only affects payments made from this
+        app.
       </p>
     </Sheet>
   )

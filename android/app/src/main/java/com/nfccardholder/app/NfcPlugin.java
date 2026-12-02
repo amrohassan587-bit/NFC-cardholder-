@@ -41,6 +41,9 @@ public class NfcPlugin extends Plugin {
     private NfcAdapter nfcAdapter;
     private boolean supported;
     private boolean readerActive;
+    // True while the pay sheet wants a tag, so reader mode can be restored after
+    // the app was paused (screen off, NFC settings, permission dialog, ...).
+    private boolean wantReading;
 
     // Diagnostics: what the most recent tag was and what last went wrong.
     private String lastUid;
@@ -163,6 +166,29 @@ public class NfcPlugin extends Plugin {
             call.resolve();
             return;
         }
+        wantReading = true;
+        if (beginReading(activity)) {
+            call.resolve();
+        } else {
+            call.reject("NFC_ERROR: " + (lastError == null ? "Reader mode did not start" : lastError));
+        }
+    }
+
+    /**
+     * Turns on Android reader mode. Reader mode is what connects the app to the
+     * NFC chip inside the phone: the system hands every tag straight to
+     * {@link #readerCallback}, with no intent filters involved.
+     */
+    private boolean beginReading(Activity activity) {
+        if (nfcAdapter == null || activity == null) {
+            lastError = "No NFC adapter on this device";
+            return false;
+        }
+        if (!nfcAdapter.isEnabled()) {
+            lastError = "NFC is switched off in system settings";
+            return false;
+        }
+        if (readerActive) return true;
         try {
             Bundle options = new Bundle();
             options.putInt(NfcAdapter.EXTRA_READER_PRESENCE_CHECK_DELAY, 250);
@@ -170,22 +196,26 @@ public class NfcPlugin extends Plugin {
                     | NfcAdapter.FLAG_READER_NFC_B
                     | NfcAdapter.FLAG_READER_NFC_F
                     | NfcAdapter.FLAG_READER_NFC_V
-                    | NfcAdapter.FLAG_READER_NFC_BARCODE;
+                    | NfcAdapter.FLAG_READER_NFC_BARCODE
+                    // Do not make the platform block on an NDEF check: deliver the
+                    // tap immediately and read NDEF ourselves if the tag has any.
+                    | NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK;
             nfcAdapter.enableReaderMode(activity, readerCallback, flags, options);
             readerActive = true;
             lastError = null;
-            Log.d(TAG, "startScan: reader mode ENABLED");
-            call.resolve();
+            Log.d(TAG, "beginReading: reader mode ENABLED");
+            return true;
         } catch (Exception e) {
             readerActive = false;
             lastError = "enableReaderMode failed: " + e.getMessage();
-            Log.e(TAG, "startScan: enableReaderMode failed", e);
-            call.reject("NFC_ERROR: " + e.getMessage());
+            Log.e(TAG, "beginReading: enableReaderMode failed", e);
+            return false;
         }
     }
 
     @PluginMethod
     public void cancelScan(PluginCall call) {
+        wantReading = false;
         stopReading();
         call.resolve();
     }
@@ -227,6 +257,11 @@ public class NfcPlugin extends Plugin {
         super.handleOnResume();
         // Pick up an adapter change while the app was in the background.
         if (nfcAdapter == null) load();
+        // Android drops reader mode when the activity pauses. If the pay screen
+        // still wants a tap, reconnect to the NFC chip on the way back in.
+        if (wantReading && !readerActive) {
+            beginReading(getActivity());
+        }
     }
 
     @Override

@@ -61,6 +61,8 @@ function WalletApp() {
     const check = () => {
       if (Date.now() - lastActiveRef.current > state.autoLockMinutes * 60000) {
         setLocked(true)
+        // Drop decrypted numbers from memory too, so the vault is locked again.
+        walletRef.current.lockVault()
       }
     }
     const id = window.setInterval(check, 15000)
@@ -204,6 +206,10 @@ function WalletApp() {
           onSetAutoLockMinutes={wallet.setAutoLockMinutes}
           onSetTravelMode={wallet.setTravelMode}
           onSetCurrency={wallet.setCurrency}
+          vaultLocked={wallet.vaultLocked}
+          vaultSealed={wallet.vaultSealed}
+          onLockVault={wallet.lockVault}
+          onSealVault={wallet.sealVault}
           onReset={() => {
             wallet.reset()
             setIndex(0)
@@ -267,6 +273,8 @@ function WalletApp() {
           privacyMode={state.privacyMode}
           monthSpend={monthTotals.get(openCard.id)?.spend ?? 0}
           txnCount={monthTotals.get(openCard.id)?.count ?? 0}
+          vaultLocked={wallet.vaultLocked}
+          onUnlockVault={wallet.unlockVault}
           onClose={() => setCardOpenId(null)}
           onFreeze={() => {
             wallet.toggleFreeze(openCard.id)

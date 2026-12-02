@@ -1,9 +1,52 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { syncStatusBar } from './native'
+import { detectBrand, last4 } from './cards'
+import {
+  clearCardVault,
+  readCardDetails,
+  sealCardDetails,
+  vaultStatus,
+  vaultSupported,
+} from './secureVault'
 import type { Pass, Transaction, WalletCard, WalletState } from './types'
 import type { Category } from './types'
 
 const STORAGE_KEY = 'nfc-cardholder.v1'
+// Marks that card numbers/CVVs in local storage are only last-four placeholders
+// and the real values live in the Keystore-sealed vault.
+const VAULT_FLAG_KEY = 'nfc-cardholder.vault.v1'
+
+/** A card still holds its full number or a CVV, i.e. there is something to seal. */
+function hasSensitive(card: WalletCard): boolean {
+  return card.number.replace(/\D/g, '').length > 4 || card.cvv.length > 0
+}
+
+function sensitiveSignature(cards: WalletCard[]): string {
+  return JSON.stringify(
+    cards
+      .filter(hasSensitive)
+      .map((card) => [card.id, card.number, card.cvv])
+      .sort(),
+  )
+}
+
+/** What gets written to local storage: brand and last four only, never the CVV. */
+function sealedCard(card: WalletCard): WalletCard {
+  return {
+    ...card,
+    number: last4(card.number),
+    cvv: '',
+    brand: card.brand ?? detectBrand(card.number),
+  }
+}
+
+function readVaultFlag(): boolean {
+  try {
+    return Boolean(window.localStorage.getItem(VAULT_FLAG_KEY))
+  } catch {
+    return false
+  }
+}
 
 function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
@@ -24,6 +67,7 @@ function seed(): WalletState {
     number: '4242424242424242',
     expiry: '08/29',
     cvv: '123',
+    brand: 'visa',
     theme: 'google',
     frozen: false,
     createdAt: daysAgo(140),
@@ -36,6 +80,7 @@ function seed(): WalletState {
     number: '5555555555554444',
     expiry: '11/28',
     cvv: '737',
+    brand: 'mastercard',
     theme: 'obsidian',
     frozen: false,
     createdAt: daysAgo(62),
@@ -175,10 +220,11 @@ function load(): WalletState {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return base
     const parsed = JSON.parse(raw) as Partial<WalletState>
+    const storedCards = parsed.cards ?? base.cards
     return {
       ...base,
       ...parsed,
-      cards: parsed.cards ?? base.cards,
+      cards: storedCards.map((card) => ({ ...card, brand: card.brand ?? detectBrand(card.number) })),
       defaultCardId: parsed.defaultCardId !== undefined ? parsed.defaultCardId : base.defaultCardId,
       transactions: parsed.transactions ?? base.transactions,
       passes: parsed.passes ?? base.passes,
@@ -198,6 +244,16 @@ function load(): WalletState {
 
 export interface WalletApi {
   state: WalletState
+  /** Real card numbers/CVVs are not in memory until the user unlocks. */
+  vaultLocked: boolean
+  /** Card details are stored encrypted on this device. */
+  vaultSealed: boolean
+  /** Prompt for fingerprint/face/PIN and decrypt the stored card details. */
+  unlockVault: (reason?: string) => Promise<boolean>
+  /** Drop decrypted details from memory again (used by auto-lock). */
+  lockVault: () => void
+  /** Move the current in-memory card details into the encrypted vault. */
+  sealVault: (reason?: string) => Promise<boolean>
   addCard: (card: Omit<WalletCard, 'id' | 'createdAt' | 'frozen'>) => WalletCard
   removeCard: (id: string) => void
   toggleFreeze: (id: string) => void
@@ -229,14 +285,146 @@ export interface WalletApi {
 
 export function useWallet(): WalletApi {
   const [state, setState] = useState<WalletState>(load)
+  const [vaultSealed, setVaultSealed] = useState(() => vaultSupported() && readVaultFlag())
+  const [vaultLocked, setVaultLocked] = useState(() => vaultSupported() && readVaultFlag())
+  const [vaultRevision, setVaultRevision] = useState(0)
 
+  const cardsRef = useRef(state.cards)
+  cardsRef.current = state.cards
+  const sealedRef = useRef(vaultSealed)
+  sealedRef.current = vaultSealed
+  // Signature of the details already encrypted in the vault, so the app does not
+  // ask for a fingerprint again when nothing sensitive changed.
+  const savedSignature = useRef<string | null>(null)
+  const vaultReady = useRef(false)
+  const sealAttempted = useRef(false)
+
+  const pushNotification = useCallback(
+    (title: string, body: string, level: 'info' | 'warning' | 'danger' = 'info') => {
+      setState((prev) => ({
+        ...prev,
+        notifications: [
+          { id: uid(), title, body, level, createdAt: Date.now(), read: false },
+          ...prev.notifications,
+        ].slice(0, 50),
+      }))
+    },
+    [],
+  )
+
+  // Persist. Once the vault is sealed, only brand + last four digits reach local
+  // storage; the full number and CVV stay in the Keystore-encrypted vault.
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+      const shouldSeal = vaultSupported() && sealedRef.current
+      const next: WalletState = shouldSeal
+        ? { ...state, cards: state.cards.map(sealedCard) }
+        : state
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      if (shouldSeal) window.localStorage.setItem(VAULT_FLAG_KEY, '1')
+      else window.localStorage.removeItem(VAULT_FLAG_KEY)
     } catch {
       /* storage can be unavailable in private mode */
     }
-  }, [state])
+  }, [state, vaultSealed, vaultRevision])
+
+  // On launch: if the vault already holds card details, keep numbers hidden.
+  // If it is empty (first run after this update), move any plain-text card
+  // details from local storage into the Keystore vault with one prompt.
+  useEffect(() => {
+    if (!vaultSupported()) return
+    let cancelled = false
+    void (async () => {
+      const status = await vaultStatus()
+      if (cancelled || !status.available) return
+      vaultReady.current = true
+      if (status.hasData) {
+        if (!sealedRef.current) setVaultSealed(true)
+        setVaultLocked(true)
+        setState((prev) =>
+          prev.cards.some(hasSensitive)
+            ? { ...prev, cards: prev.cards.map(sealedCard) }
+            : prev,
+        )
+        return
+      }
+      if (sealAttempted.current) return
+      sealAttempted.current = true
+      const cards = cardsRef.current
+      if (!cards.some(hasSensitive)) return
+      const ok = await sealCardDetails(cards, 'Protect your saved card details')
+      if (cancelled || !ok) return
+      savedSignature.current = sensitiveSignature(cards)
+      setVaultSealed(true)
+      setVaultLocked(false)
+      setVaultRevision((n) => n + 1)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  /** Encrypt changed card details (prompts once) without changing what is on screen. */
+  const sealNow = useCallback(async (cards: WalletCard[], reason: string): Promise<boolean> => {
+    if (!vaultSupported() || !sealedRef.current) return true
+    const withDetails = cards.filter(hasSensitive)
+    if (withDetails.length === 0) return true
+    const signature = sensitiveSignature(withDetails)
+    if (signature === savedSignature.current) return true
+    const ok = await sealCardDetails(withDetails, reason)
+    if (ok) {
+      savedSignature.current = signature
+      setVaultRevision((n) => n + 1)
+    }
+    return ok
+  }, [])
+
+  const unlockVault = useCallback(async (reason = 'Unlock your card details') => {
+    if (!vaultSupported()) {
+      setVaultLocked(false)
+      return true
+    }
+    const details = await readCardDetails(reason)
+    if (!details) return false
+    const merge = (cards: WalletCard[]) =>
+      cards.map((card) => {
+        const secret = details[card.id]
+        if (!secret) return card
+        return {
+          ...card,
+          number: secret.number,
+          cvv: secret.cvv,
+          brand: detectBrand(secret.number),
+        }
+      })
+    savedSignature.current = sensitiveSignature(merge(cardsRef.current))
+    setState((prev) => ({ ...prev, cards: merge(prev.cards) }))
+    setVaultLocked(false)
+    setVaultSealed(true)
+    return true
+  }, [])
+
+  const lockVault = useCallback(() => {
+    if (!vaultSupported() || !sealedRef.current) return
+    setState((prev) => ({ ...prev, cards: prev.cards.map(sealedCard) }))
+    setVaultLocked(true)
+  }, [])
+
+  const sealVault = useCallback(async (reason = 'Protect your card details') => {
+    if (!vaultSupported()) return false
+    const cards = cardsRef.current
+    if (!cards.some(hasSensitive)) {
+      setVaultSealed(true)
+      return true
+    }
+    const ok = await sealCardDetails(cards, reason)
+    if (ok) {
+      savedSignature.current = sensitiveSignature(cards)
+      setVaultSealed(true)
+      setVaultRevision((n) => n + 1)
+    }
+    return ok
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = state.theme
@@ -249,6 +437,7 @@ export function useWallet(): WalletApi {
   const addCard = useCallback<WalletApi['addCard']>((input) => {
     const card: WalletCard = {
       ...input,
+      brand: input.brand ?? detectBrand(input.number),
       id: uid(),
       frozen: false,
       createdAt: Date.now(),
@@ -258,8 +447,19 @@ export function useWallet(): WalletApi {
       cards: [...prev.cards, card],
       defaultCardId: prev.defaultCardId ?? card.id,
     }))
+    if (sealedRef.current) {
+      void sealNow([...cardsRef.current, card], 'Save the new card securely').then((ok) => {
+        if (!ok) {
+          pushNotification(
+            'Card details not encrypted',
+            `${card.nickname || 'The new card'} was added, but its number and CVV were not saved to the secure vault.`,
+            'warning',
+          )
+        }
+      })
+    }
     return card
-  }, [])
+  }, [sealNow, pushNotification])
 
   const removeCard = useCallback((id: string) => {
     setState((prev) => {
@@ -407,27 +607,41 @@ export function useWallet(): WalletApi {
   }, [])
 
   const reset = useCallback(() => {
-    setState(seed())
-  }, [])
+    const next = seed()
+    setState(next)
+    setVaultLocked(false)
+    if (sealedRef.current) void sealNow(next.cards, 'Protect the demo card details')
+  }, [sealNow])
 
   // Delete every trace of the user's data and leave a blank wallet behind.
   // Dropping the stored copy first means an interrupted session cannot restore it.
   const wipe = useCallback(() => {
     try {
       window.localStorage.removeItem(STORAGE_KEY)
+      window.localStorage.removeItem(VAULT_FLAG_KEY)
     } catch {
       /* storage can be unavailable in private mode */
     }
+    savedSignature.current = null
+    setVaultSealed(false)
+    setVaultLocked(false)
+    void clearCardVault()
     setState((prev) => ({ ...emptyWallet(), theme: prev.theme, currency: prev.currency }))
   }, [])
 
   const importState = useCallback((next: WalletState) => {
     const base = seed()
     setState({ ...base, ...next, defaultCardId: next.defaultCardId !== undefined ? next.defaultCardId : base.defaultCardId })
-  }, [])
+    if (sealedRef.current) void sealNow(next.cards, 'Save imported card details')
+  }, [sealNow])
 
   return {
     state,
+    vaultLocked,
+    vaultSealed,
+    unlockVault,
+    lockVault,
+    sealVault,
     addCard,
     removeCard,
     toggleFreeze,

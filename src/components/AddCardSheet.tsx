@@ -160,8 +160,8 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
           Use a test card number
         </button>
         <p className="fine-print">
-          Cards are stored only on this device. This demo does not connect to a bank and never
-          sends card details anywhere.
+          Card numbers and CVVs are encrypted on this device with a key in Android Keystore. This
+          demo does not connect to a bank and never sends card details anywhere.
         </p>
       </form>
     </Sheet>

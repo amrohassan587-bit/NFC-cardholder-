@@ -1,9 +1,17 @@
 import { CARD_THEMES, detectBrand, groupNumber, maskNumber, themeOf } from '../lib/cards'
-import type { ThemeKey, WalletCard } from '../lib/types'
+import type { CardBrand, ThemeKey, WalletCard } from '../lib/types'
 import { ContactlessIcon, SnowflakeIcon } from './Icons'
 
-export function BrandMark({ number, size = 'md' }: { number: string; size?: 'sm' | 'md' }) {
-  const brand = detectBrand(number)
+export function BrandMark({
+  number,
+  brand: storedBrand,
+  size = 'md',
+}: {
+  number: string
+  brand?: CardBrand | string
+  size?: 'sm' | 'md'
+}) {
+  const brand = storedBrand ?? detectBrand(number)
   const cls = `brand brand-${brand}${size === 'sm' ? ' brand-sm' : ''}`
 
   if (brand === 'mastercard') {
@@ -65,7 +73,7 @@ export function CardFace({ card, revealed = false, compact = false }: CardFacePr
       <div className="card-gloss" />
       <div className="card-top">
         <span className="card-nickname">{card.nickname || 'Card'}</span>
-        <BrandMark number={card.number} />
+        <BrandMark number={card.number} brand={card.brand} />
       </div>
 
       <div className="card-chip-row">

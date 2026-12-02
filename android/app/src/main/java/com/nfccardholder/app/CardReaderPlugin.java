@@ -41,10 +41,10 @@ public class CardReaderPlugin extends Plugin {
     private static final long READ_TIMEOUT_MS = 30000;
 
     private NfcAdapter nfcAdapter;
-    private PluginCall pending;
-    private boolean listening;
-    private boolean settled;
-    private Boolean pendingDebug;
+    private volatile PluginCall pending;
+    private volatile boolean listening;
+    private volatile boolean settled;
+    private volatile Boolean pendingDebug;
 
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -58,6 +58,9 @@ public class CardReaderPlugin extends Plugin {
         // Only the first card counts: reader mode may deliver the same tag
         // several times while it stays on the phone.
         listening = false;
+        // A card has been found: the no-card timeout no longer applies, and
+        // leaving it armed would cancel a read that is still in progress.
+        main.removeCallbacks(timeout);
         Log.d(TAG, "tag discovered");
         boolean debug = Boolean.TRUE.equals(pendingDebug);
         ReadOutcome outcome = EmvReader.read(tag, debug);

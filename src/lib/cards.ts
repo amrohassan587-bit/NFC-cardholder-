@@ -158,6 +158,26 @@ export function parseExpiry(value: string): { month: number; year: number } | nu
   return { month, year }
 }
 
+/** Days from today until this month's (or next month's) due day; negative if overdue. */
+export function daysUntilDue(dueDay: number): number {
+  const now = new Date()
+  const today = now.getDate()
+  let due = new Date(now.getFullYear(), now.getMonth(), dueDay)
+  if (dueDay < today) due = new Date(now.getFullYear(), now.getMonth() + 1, dueDay)
+  return Math.round((due.getTime() - new Date(now.getFullYear(), now.getMonth(), today).getTime()) / (1000 * 60 * 60 * 24))
+}
+
+export function dueSoon(dueDay: number | undefined, withinDays = 5): boolean {
+  if (!dueDay) return false
+  const d = daysUntilDue(dueDay)
+  return d >= 0 && d <= withinDays
+}
+
+export function dueOverdue(dueDay: number | undefined): boolean {
+  if (!dueDay) return false
+  return daysUntilDue(dueDay) < 0
+}
+
 export function expirySoon(value: string, withinDays = 60): boolean {
   const parsed = parseExpiry(value)
   if (!parsed) return false

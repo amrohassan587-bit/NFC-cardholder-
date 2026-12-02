@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from './lib/store'
 import { useBackButton } from './lib/native'
-import { currency, expirySoon } from './lib/cards'
+import { currency, dueSoon, daysUntilDue, expirySoon } from './lib/cards'
 import { notify } from './lib/notifications'
 import type { Pass, WalletCard } from './lib/types'
 import { ToastProvider, useToast } from './components/Toast'
@@ -107,6 +107,13 @@ function WalletApp() {
         wallet.addNotification({ title: 'Card expiring soon', body: `${c.nickname || 'Card'} expires ${c.expiry}.`, level: 'warning' })
         notify('Card expiring soon', `${c.nickname || 'Card'} expires ${c.expiry}.`)
         wallet.dismissAlert(`card-expiry-${c.id}`)
+      }
+      if (c.dueDay && dueSoon(c.dueDay) && !state.dismissedAlerts.includes(`card-due-${c.id}`)) {
+        const d = daysUntilDue(c.dueDay)
+        const when = d === 0 ? 'today' : d === 1 ? 'tomorrow' : `in ${d} days`
+        wallet.addNotification({ title: 'Bill due soon', body: `${c.nickname || 'Card'} bill is due ${when}.`, level: 'info' })
+        notify('Bill due soon', `${c.nickname || 'Card'} bill is due ${when}.`)
+        wallet.dismissAlert(`card-due-${c.id}`)
       }
     })
     state.passes.forEach((p) => {

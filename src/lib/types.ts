@@ -42,6 +42,8 @@ export interface WalletCard {
   theme: ThemeKey
   frozen: boolean
   createdAt: number
+  /** Day of the month (1–31) the credit-card bill is due, for reminders. Optional. */
+  dueDay?: number
   photo?: string
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { cardLabel, currency, expiryExpired, expirySoon, groupNumber, maskNumber } from '../lib/cards'
+import { cardLabel, currency, daysUntilDue, dueSoon, expiryExpired, expirySoon, groupNumber, maskNumber } from '../lib/cards'
 import type { WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
 import { Sheet } from './Sheet'
@@ -104,6 +104,11 @@ export function CardDetailsSheet({
           {expiryExpired(card.expiry)
             ? 'This card has expired — update or remove it.'
             : 'This card expires soon — check the date before paying.'}
+        </p>
+      )}
+      {card.dueDay && dueSoon(card.dueDay, 7) && (
+        <p className="card-expiry-warn">
+          {`Bill due ${daysUntilDue(card.dueDay) === 0 ? 'today' : daysUntilDue(card.dueDay) === 1 ? 'tomorrow' : `in ${daysUntilDue(card.dueDay)} days`} (day ${card.dueDay}).`}
         </p>
       )}
 

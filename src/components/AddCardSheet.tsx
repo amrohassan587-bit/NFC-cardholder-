@@ -40,6 +40,7 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
   const [number, setNumber] = useState('')
   const [expiry, setExpiry] = useState('')
   const [cvv, setCvv] = useState('')
+  const [dueDay, setDueDay] = useState('')
   const [theme, setTheme] = useState<ThemeKey>('google')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [scanning, setScanning] = useState(false)
@@ -62,6 +63,8 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
     if (!numberLengthOk(digits)) next.number = 'Card numbers are 12–19 digits'
     if (!expiryValid(expiry)) next.expiry = 'Use MM/YY or MM/YYYY, a future date'
     if (cvv !== '' && !/^\d{3,4}$/.test(cvv)) next.cvv = '3 or 4 digits, or leave it empty'
+    const parsedDue = dueDay.trim() === '' ? undefined : Number(dueDay)
+    if (parsedDue !== undefined && (!Number.isInteger(parsedDue) || parsedDue < 1 || parsedDue > 31)) next.dueDay = 'Day of month 1–31, or leave empty'
     setErrors(next)
     if (Object.keys(next).length > 0) return
 
@@ -72,6 +75,7 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
       expiry,
       cvv,
       theme,
+      dueDay: parsedDue,
     })
     onClose()
   }
@@ -325,6 +329,21 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
               aria-invalid={Boolean(errors.cvv)}
             />
             {errors.cvv && <span className="error">{errors.cvv}</span>}
+          </div>
+          <div className="field">
+            <label className="label" htmlFor="card-due">
+              Bill due day (optional)
+            </label>
+            <input
+              id="card-due"
+              className="input input-mono"
+              inputMode="numeric"
+              placeholder="e.g. 15"
+              value={dueDay}
+              onChange={(event) => setDueDay(digitsOnly(event.target.value).slice(0, 2))}
+              aria-invalid={Boolean(errors.dueDay)}
+            />
+            {errors.dueDay && <span className="error">{errors.dueDay}</span>}
           </div>
         </div>
 

@@ -39,6 +39,14 @@ export interface WalletCard {
   cvv: string
   /** Brand kept in plain text so a sealed card still shows the right logo. */
   brand?: CardBrand
+  /** Issuing bank, detected from the card's first digits or typed by the user. */
+  bank?: string
+  /** Country the card was issued in. */
+  country?: string
+  /** ISO 4217 currency the card is denominated in. */
+  currency?: string
+  /** Credit, debit or prepaid. */
+  funding?: 'credit' | 'debit' | 'prepaid'
   theme: ThemeKey
   frozen: boolean
   createdAt: number

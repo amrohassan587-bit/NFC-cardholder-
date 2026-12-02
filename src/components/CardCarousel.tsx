@@ -136,7 +136,7 @@ export function CardCarousel({ cards, index, onChange, onOpen, defaultCardId }: 
 
       {active && (
         <p className="carousel-caption">
-          {defaultCardId === active.id ? 'Default card · ' : ''}
+          {defaultCardId === active.id ? 'Selected to pay · ' : ''}
           Tap the card for details
         </p>
       )}

@@ -2890,3 +2890,64 @@ button {
 .storage-warning strong {
   font-size: 13px;
 }
+
+/* Detected card details (bank, country, currency) on the add-card form */
+.detect-panel {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+  padding: 0 14px;
+  margin-top: 2px;
+}
+
+.detect-panel .detail-row {
+  padding: 10px 0;
+}
+
+.detect-panel .detail-row:last-child {
+  border-bottom: none;
+}
+
+.detect-row-input {
+  flex: 1;
+  min-width: 0;
+  max-width: 65%;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: right;
+  padding: 6px 0;
+  outline: none;
+  border-radius: 8px;
+}
+
+.detect-row-input::placeholder {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.detect-row-input:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+
+select.detect-row-input {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  text-align: right;
+  padding-right: 16px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 4px center, right 0px center;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+}
+
+select.detect-row-input option {
+  color: #1b1c1f;
+  background: #ffffff;
+}

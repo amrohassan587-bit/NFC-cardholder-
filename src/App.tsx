@@ -2,8 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from './lib/store'
 import { useBackButton } from './lib/native'
 import { currency, dueSoon, daysUntilDue, expirySoon } from './lib/cards'
-import { nativeNotify } from './lib/notifications'
-import { notify } from './lib/notifications'
+import { nativeNotify, notify, requestNativeNotificationPermission } from './lib/notifications'
 import type { Pass, WalletCard } from './lib/types'
 import { ToastProvider, useToast } from './components/Toast'
 import { ActivityScreen } from './screens/ActivityScreen'
@@ -154,6 +153,9 @@ function WalletApp() {
   }, [state.transactions])
 
   const startTap = (card?: WalletCard | null) => {
+    // Ask here: a tap is a user gesture, which browsers require before they
+    // allow notifications (the APK asks for the POST_NOTIFICATIONS permission).
+    void requestNativeNotificationPermission()
     const target = card ?? defaultCard
     if (!target) {
       toast('Add a card to start paying')
@@ -168,9 +170,18 @@ function WalletApp() {
   }
 
   const saveCard = (input: Omit<WalletCard, 'id' | 'createdAt' | 'frozen'>) => {
-    wallet.addCard(input)
+    const card = wallet.addCard(input)
     setIndex(state.cards.length)
-    toast('Card added to wallet')
+    // A freshly added card becomes the one swiped into place and paid with.
+    wallet.setDefaultCard(card.id)
+    toast(`${card.nickname || 'Card'} added and selected to pay`)
+  }
+
+  // Swiping the carousel selects that card for payment.
+  const selectCard = (next: number) => {
+    setIndex(next)
+    const card = state.cards[next]
+    if (card && card.id !== state.defaultCardId) wallet.setDefaultCard(card.id)
   }
 
   const savePass = (input: Omit<Pass, 'id' | 'createdAt'>) => {
@@ -199,7 +210,7 @@ function WalletApp() {
           state={state}
           privacyMode={state.privacyMode}
           index={index}
-          onIndexChange={setIndex}
+          onIndexChange={selectCard}
           onOpenCard={(card) => setCardOpenId(card.id)}
           onOpenPass={(pass) => setPassOpenId(pass.id)}
           onTapToPay={() => startTap(state.cards[Math.min(index, state.cards.length - 1)])}
@@ -339,7 +350,12 @@ function WalletApp() {
       )}
 
       {addCardOpen && (
-        <AddCardSheet owner={state.owner} onClose={() => setAddCardOpen(false)} onSave={saveCard} />
+        <AddCardSheet
+          owner={state.owner}
+          defaultCurrency={state.currency}
+          onClose={() => setAddCardOpen(false)}
+          onSave={saveCard}
+        />
       )}
 
       {openPass && (
@@ -362,7 +378,14 @@ function WalletApp() {
           requireUnlock={state.requireUnlock}
           onClose={() => setTapCardId(null)}
                       onPaid={({ merchant, amount, category, method, receiptPhoto }) => {
-            void nativeNotify('Payment approved', `${currency(amount, state.currency)} at ${merchant}`)
+            const paidCard = tapCard
+            const paidWith = paidCard
+              ? `${paidCard.nickname || 'Card'} ••${paidCard.number.slice(-4)}${paidCard.currency ? ` (${paidCard.currency})` : ''}`
+              : 'Card'
+            void nativeNotify(
+              'Payment successful',
+              `${currency(amount, state.currency)} at ${merchant} · ${paidWith}`,
+            )
             wallet.addTransaction({
               cardId: tapCard.id,
               merchant,

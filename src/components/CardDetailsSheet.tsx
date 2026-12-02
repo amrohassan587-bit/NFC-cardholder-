@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
-import { cardLabel, currency, daysUntilDue, dueSoon, expiryExpired, expirySoon, groupNumber, maskNumber } from '../lib/cards'
+import { brandName, cardLabel, currency, daysUntilDue, dueSoon, expiryExpired, expirySoon, groupNumber, maskNumber } from '../lib/cards'
+import { currencyInfo } from '../lib/currencies'
+import { FUNDING_LABEL } from '../lib/issuers'
 import type { WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
 import { Sheet } from './Sheet'
@@ -158,6 +160,30 @@ export function CardDetailsSheet({
             </button>
           </span>
         </div>
+        {(card.bank || card.brand || card.funding) && (
+          <div className="detail-row">
+            <span className="detail-key">Card type</span>
+            <span className="detail-val">
+              {[brandName[card.brand ?? 'card'], card.funding ? FUNDING_LABEL[card.funding] : null]
+                .filter(Boolean)
+                .join(' · ')}
+            </span>
+          </div>
+        )}
+        {card.bank && (
+          <div className="detail-row">
+            <span className="detail-key">Bank</span>
+            <span className="detail-val">{card.bank}</span>
+          </div>
+        )}
+        {card.currency && (
+          <div className="detail-row">
+            <span className="detail-key">Currency</span>
+            <span className="detail-val">
+              {currencyInfo(card.currency).code} · {currencyInfo(card.currency).name}
+            </span>
+          </div>
+        )}
         <div className="detail-row">
           <span className="detail-key">This month</span>
           <span className="detail-val">

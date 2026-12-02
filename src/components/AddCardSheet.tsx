@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { cancelNfcCardRead, nfcCardReadSupported, nfcReadError, nfcStatus, readCardWithNfc, transcriptSummary } from '../lib/cardRead'
 import { cardScanSupported, scanCard, scanErrorMessage } from '../lib/cardScan'
 import {
@@ -11,6 +11,8 @@ import {
   luhnValid,
   numberLengthOk,
 } from '../lib/cards'
+import { detectIssuer, FUNDING_LABEL, type Funding } from '../lib/issuers'
+import { CURRENCIES, currencyInfo } from '../lib/currencies'
 import type { ThemeKey, WalletCard } from '../lib/types'
 import { BrandMark, ThemePicker } from './CardFace'
 import { ContactlessIcon } from './Icons'
@@ -30,17 +32,25 @@ const SCHEME_LABEL: Record<string, string> = {
 
 interface AddCardSheetProps {
   owner: string
+  /** Wallet currency, used when the card's own currency cannot be detected. */
+  defaultCurrency: string
   onClose: () => void
   onSave: (card: Omit<WalletCard, 'id' | 'createdAt' | 'frozen'>) => void
 }
 
-export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
+export function AddCardSheet({ owner, defaultCurrency, onClose, onSave }: AddCardSheetProps) {
   const [nickname, setNickname] = useState('')
   const [holder, setHolder] = useState(owner)
   const [number, setNumber] = useState('')
   const [expiry, setExpiry] = useState('')
   const [cvv, setCvv] = useState('')
   const [dueDay, setDueDay] = useState('')
+  const [bank, setBank] = useState('')
+  const [currencyCode, setCurrencyCode] = useState(defaultCurrency)
+  const [funding, setFunding] = useState<Funding>('credit')
+  const [bankTouched, setBankTouched] = useState(false)
+  const [currencyTouched, setCurrencyTouched] = useState(false)
+  const [fundingTouched, setFundingTouched] = useState(false)
   const [theme, setTheme] = useState<ThemeKey>('google')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [scanning, setScanning] = useState(false)
@@ -62,6 +72,15 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
 
   const digits = digitsOnly(number)
   const brand = detectBrand(digits)
+  const guess = useMemo(() => detectIssuer(digits), [digits])
+
+  // Fill the detected bank/currency as digits arrive, but never overwrite what
+  // the user typed or picked by hand.
+  useEffect(() => {
+    if (!bankTouched && guess.bank) setBank(guess.bank)
+    if (!currencyTouched && guess.currency) setCurrencyCode(guess.currency)
+    if (!fundingTouched && guess.funding) setFunding(guess.funding)
+  }, [guess.bank, guess.currency, guess.funding, bankTouched, currencyTouched, fundingTouched])
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
@@ -76,11 +95,16 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
     if (Object.keys(next).length > 0) return
 
     onSave({
-      nickname: nickname.trim() || (brand === 'card' ? 'Card' : brandName[brand]),
+      nickname: nickname.trim() || bank.trim() || (brand === 'card' ? 'Card' : brandName[brand]),
       holder: holder.trim(),
       number: digits,
       expiry,
       cvv,
+      brand,
+      bank: bank.trim() || undefined,
+      country: guess.country ?? undefined,
+      currency: currencyCode,
+      funding,
       theme,
       dueDay: parsedDue,
     })
@@ -315,6 +339,78 @@ export function AddCardSheet({ owner, onClose, onSave }: AddCardSheetProps) {
             </span>
           )}
         </div>
+
+        {digits.length >= 4 && (
+          <div className="field">
+            <span className="label">Detected card</span>
+            <div className="detect-panel">
+              <div className="detail-row">
+                <span className="detail-key">Card type</span>
+                <span className="detail-val">
+                  {brand === 'card' ? 'Card' : brandName[brand]} · {FUNDING_LABEL[funding]}
+                </span>
+              </div>
+              <div className="detail-row">
+                <span className="detail-key">Bank</span>
+                <input
+                  className="detect-row-input"
+                  value={bank}
+                  placeholder={guess.bank ? '' : 'Not recognised — type it in'}
+                  maxLength={40}
+                  aria-label="Bank"
+                  onChange={(event) => {
+                    setBank(event.target.value)
+                    setBankTouched(true)
+                  }}
+                />
+              </div>
+              <div className="detail-row">
+                <span className="detail-key">Country</span>
+                <span className="detail-val">{guess.country ?? 'Unknown'}</span>
+              </div>
+              <div className="detail-row">
+                <span className="detail-key">Currency</span>
+                <select
+                  className="detect-row-input"
+                  value={currencyCode}
+                  aria-label="Card currency"
+                  onChange={(event) => {
+                    setCurrencyCode(event.target.value)
+                    setCurrencyTouched(true)
+                  }}
+                >
+                  {CURRENCIES.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.code} · {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="detail-row">
+                <span className="detail-key">Funding</span>
+                <select
+                  className="detect-row-input"
+                  value={funding}
+                  aria-label="Card funding type"
+                  onChange={(event) => {
+                    setFunding(event.target.value as Funding)
+                    setFundingTouched(true)
+                  }}
+                >
+                  {(['credit', 'debit', 'prepaid'] as Funding[]).map((item) => (
+                    <option key={item} value={item}>
+                      {FUNDING_LABEL[item]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <span className="hint">
+              Detected from the card's first digits ({currencyInfo(currencyCode).code}). Change
+              anything that is wrong before adding the card.
+            </span>
+          </div>
+        )}
 
         <div className="field-row">
           <div className="field">

@@ -22,6 +22,13 @@ interface SecureVaultPlugin {
 
 const NativeVault = registerPlugin<SecureVaultPlugin>('SecureVault')
 
+/** Last vault failure code, e.g. KEY_INVALIDATED after the phone reset the key. */
+let lastError: string | null = null
+
+export function lastVaultError(): string | null {
+  return lastError
+}
+
 /** The vault only exists on the phone: browsers keep their current local storage. */
 export function vaultSupported(): boolean {
   return Capacitor.isNativePlatform()
@@ -83,7 +90,11 @@ export async function readCardDetails(reason: string): Promise<Record<string, Ca
   if (!vaultSupported()) return null
   try {
     const res = await NativeVault.load({ reason })
-    if (!res.ok || !res.value) return null
+    if (!res.ok || !res.value) {
+      lastError = res.error ?? 'CIPHER_FAILED'
+      return null
+    }
+    lastError = null
     const parsed = JSON.parse(res.value) as { cards?: Record<string, CardSecrets> }
     const cards = parsed.cards
     if (!cards || typeof cards !== 'object') return null
@@ -94,6 +105,7 @@ export async function readCardDetails(reason: string): Promise<Record<string, Ca
     })
     return out
   } catch {
+    lastError = 'BRIDGE'
     return null
   }
 }

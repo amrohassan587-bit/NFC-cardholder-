@@ -2687,3 +2687,86 @@ button {
   line-height: 1.55;
   color: var(--muted);
 }
+
+/* --- real scannable barcode ------------------------------------------- */
+.barcode-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 6px;
+}
+
+/* --- backup sheet ----------------------------------------------------- */
+.backup-manifest {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.merge-toggle {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted, #9aa3af);
+}
+
+.merge-toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--accent, #2b6fe3);
+}
+
+/* --- button and card feedback ----------------------------------------- */
+.pill-btn,
+.secondary-btn,
+.action-row,
+.icon-btn {
+  transition:
+    transform 0.14s var(--ease-spring, cubic-bezier(0.2, 0.8, 0.2, 1)),
+    background 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pill-btn:active,
+.secondary-btn:active {
+  transform: scale(0.96);
+}
+
+.action-row:active {
+  transform: scale(0.99);
+}
+
+.icon-btn:active {
+  transform: scale(0.9);
+}
+
+.tab:active {
+  transform: scale(0.94);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .action-row:hover {
+    background: rgba(127, 127, 127, 0.08);
+  }
+
+  .detail-card .card-face {
+    transition:
+      transform 0.35s var(--ease-spring, ease),
+      box-shadow 0.35s ease;
+  }
+
+  .detail-card .card-face:hover {
+    transform: translateY(-3px) rotate(-0.4deg);
+  }
+}

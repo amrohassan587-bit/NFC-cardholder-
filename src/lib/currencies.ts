@@ -201,7 +201,7 @@ export function convertAmount(amount: number, from: string, to: string): number 
 export function formatCurrency(value: number, code: string): string {
   const c = currencyInfo(code)
   try {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat(undefined, {
       style: 'currency',
       currency: c.code,
       maximumFractionDigits: currencyDecimals(c.code),

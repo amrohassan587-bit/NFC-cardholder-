@@ -25,11 +25,20 @@ export interface BackupPayload {
   wallet: WalletState
 }
 
+/** Readable metadata so a user can tell backup files apart. Never sensitive. */
+export interface BackupManifest {
+  exportedAt: string
+  cards: number
+  transactions: number
+  passes: number
+}
+
 export interface BackupEnvelope {
   app: 'nfc-cardholder'
   kind: 'encrypted-backup'
   version: 1
   createdAt: string
+  manifest?: BackupManifest
   kdf: { name: 'PBKDF2'; hash: 'SHA-256'; iterations: number; salt: string }
   cipher: { name: 'AES-GCM'; keyLength: 256; iv: string }
   /** Base64 ciphertext, AES-GCM tag included. */
@@ -99,6 +108,23 @@ export function looksEncrypted(text: string): boolean {
   }
 }
 
+/** Reads the plaintext summary of a backup so the user can confirm what they picked. */
+export function readManifest(text: string): BackupManifest | null {
+  try {
+    const parsed = JSON.parse(text) as Partial<BackupEnvelope>
+    const manifest = parsed.manifest
+    if (!manifest || typeof manifest !== 'object') return null
+    return {
+      exportedAt: String(manifest.exportedAt ?? parsed.createdAt ?? ''),
+      cards: Number(manifest.cards ?? 0),
+      transactions: Number(manifest.transactions ?? 0),
+      passes: Number(manifest.passes ?? 0),
+    }
+  } catch {
+    return null
+  }
+}
+
 /** Encrypts a wallet snapshot with the passphrase and returns the file text. */
 export async function encryptBackup(wallet: WalletState, passphrase: string): Promise<string> {
   if (!cryptoAvailable()) {
@@ -124,6 +150,12 @@ export async function encryptBackup(wallet: WalletState, passphrase: string): Pr
     kind: BACKUP_KIND,
     version: 1,
     createdAt: payload.exportedAt,
+    manifest: {
+      exportedAt: payload.exportedAt,
+      cards: wallet.cards.length,
+      transactions: wallet.transactions?.length ?? 0,
+      passes: wallet.passes?.length ?? 0,
+    },
     kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: PBKDF2_ITERATIONS, salt: toBase64(salt) },
     cipher: { name: 'AES-GCM', keyLength: 256, iv: toBase64(iv) },
     data: toBase64(ciphertext),

@@ -4,6 +4,7 @@ import { detectBrand, last4 } from './cards'
 import {
   clearCardVault,
   forgetCardSecrets,
+  lastVaultError,
   readCardDetails,
   sealCardDetails,
   vaultStatus,
@@ -16,6 +17,56 @@ const STORAGE_KEY = 'nfc-cardholder.v1'
 // Marks that card numbers/CVVs in local storage are only last-four placeholders
 // and the real values live in the Keystore-sealed vault.
 const VAULT_FLAG_KEY = 'nfc-cardholder.vault.v1'
+// Wallet captured just before a restore, so a wrong file can be undone.
+const PRE_RESTORE_KEY = 'nfc-cardholder.pre-restore.v1'
+
+/** A card's identity for de-duplicating a merge: number + expiry. */
+function cardSignature(card: WalletCard): string {
+  return `${card.number.replace(/\D/g, '')}|${card.expiry}`
+}
+
+/** Adds the cards, payments and passes from a backup that are not here yet. */
+function mergeWallets(current: WalletState, incoming: WalletState): WalletState {
+  const known = new Map(current.cards.map((card) => [cardSignature(card), card.id]))
+  const idMap = new Map<string, string>()
+  const addedCards: WalletCard[] = []
+  incoming.cards.forEach((card) => {
+    const signature = cardSignature(card)
+    const existing = known.get(signature)
+    if (existing) {
+      idMap.set(card.id, existing)
+      return
+    }
+    const id = uid()
+    idMap.set(card.id, id)
+    known.set(signature, id)
+    addedCards.push({ ...card, id, createdAt: card.createdAt || Date.now() })
+  })
+
+  const txnKey = (txn: Transaction) =>
+    `${txn.merchant.trim().toLowerCase()}|${txn.amount}|${new Date(txn.date).toDateString()}`
+  const seenTransactions = new Set(current.transactions.map(txnKey))
+  const addedTransactions: Transaction[] = []
+  incoming.transactions.forEach((txn) => {
+    const cardId = idMap.get(txn.cardId)
+    if (!cardId) return
+    const key = txnKey(txn)
+    if (seenTransactions.has(key)) return
+    seenTransactions.add(key)
+    addedTransactions.push({ ...txn, cardId, id: uid() })
+  })
+
+  const knownPasses = new Set(current.passes.map((pass) => `${pass.code}|${pass.title}`))
+  const addedPasses = incoming.passes.filter((pass) => !knownPasses.has(`${pass.code}|${pass.title}`))
+
+  return {
+    ...current,
+    owner: current.owner || incoming.owner,
+    cards: [...current.cards, ...addedCards],
+    transactions: [...current.transactions, ...addedTransactions],
+    passes: [...current.passes, ...addedPasses.map((pass) => ({ ...pass, id: uid() }))],
+  }
+}
 
 /** A card still holds its full number or a CVV, i.e. there is something to seal. */
 function hasSensitive(card: WalletCard): boolean {
@@ -282,8 +333,12 @@ export interface WalletApi {
   wipe: () => void
   /** Unlocks the vault and returns the wallet with the real numbers, for a backup. */
   collectBackup: () => Promise<WalletState | null>
-  /** Replaces the wallet with a decrypted backup and re-seals it in the vault. */
-  restoreBackup: (next: WalletState) => Promise<boolean>
+  /** Restores a decrypted backup (replace, or merge into this wallet). */
+  restoreBackup: (next: WalletState, options?: { merge?: boolean }) => Promise<boolean>
+  /** True when the wallet from before the last restore can be brought back. */
+  canUndoRestore: boolean
+  /** Brings back the wallet captured just before the last restore. */
+  undoRestore: () => void
   updatePass: (id: string, patch: Partial<Omit<Pass, 'id' | 'createdAt'>>) => void
 }
 
@@ -292,6 +347,13 @@ export function useWallet(): WalletApi {
   const [vaultSealed, setVaultSealed] = useState(() => vaultSupported() && readVaultFlag())
   const [vaultLocked, setVaultLocked] = useState(() => vaultSupported() && readVaultFlag())
   const [vaultRevision, setVaultRevision] = useState(0)
+  const [canUndoRestore, setCanUndoRestore] = useState(() => {
+    try {
+      return Boolean(window.localStorage.getItem(PRE_RESTORE_KEY))
+    } catch {
+      return false
+    }
+  })
 
   const cardsRef = useRef(state.cards)
   cardsRef.current = state.cards
@@ -391,7 +453,16 @@ export function useWallet(): WalletApi {
       return true
     }
     const details = await readCardDetails(reason)
-    if (!details) return false
+    if (!details) {
+      if (lastVaultError() === 'KEY_INVALIDATED') {
+        pushNotification(
+          'Card details need to be saved again',
+          'The phone reset its security key (for example after a new fingerprint was added), so the saved numbers and CVVs can no longer be decrypted. Restore an encrypted backup, or remove and re-add the cards.',
+          'danger',
+        )
+      }
+      return false
+    }
     const merge = (cards: WalletCard[]) =>
       cards.map((card) => {
         const secret = details[card.id]
@@ -615,6 +686,22 @@ export function useWallet(): WalletApi {
     }))
   }, [])
 
+  /** Brings back the wallet from just before the last restore. */
+  const undoRestore = useCallback(() => {
+    try {
+      const raw = window.localStorage.getItem(PRE_RESTORE_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as { state?: WalletState }
+      if (!parsed.state || !Array.isArray(parsed.state.cards)) return
+      setState(parsed.state)
+      if (vaultSupported() && sealedRef.current) setVaultLocked(true)
+      window.localStorage.removeItem(PRE_RESTORE_KEY)
+    } catch {
+      /* leave the current wallet alone */
+    }
+    setCanUndoRestore(false)
+  }, [])
+
   const reset = useCallback(() => {
     const next = seed()
     setState(next)
@@ -628,6 +715,7 @@ export function useWallet(): WalletApi {
     try {
       window.localStorage.removeItem(STORAGE_KEY)
       window.localStorage.removeItem(VAULT_FLAG_KEY)
+      window.localStorage.removeItem(PRE_RESTORE_KEY)
     } catch {
       /* storage can be unavailable in private mode */
     }
@@ -662,34 +750,54 @@ export function useWallet(): WalletApi {
    * before the restored wallet is written, so a restored card is never left in
    * plain local storage. Resolves false when the user cancels the prompt.
    */
-  const restoreBackup = useCallback(async (next: WalletState): Promise<boolean> => {
+  const restoreBackup = useCallback(
+    async (next: WalletState, options?: { merge?: boolean }): Promise<boolean> => {
     const base = seed()
-    const cards = (next.cards ?? []).map((card) => ({
+    const incomingCards = (next.cards ?? []).map((card) => ({
+      ...card,
+      brand: card.brand ?? detectBrand(card.number),
+    }))
+    const mergedIncoming: WalletState = {
+      ...next,
+      cards: incomingCards,
+      transactions: next.transactions ?? [],
+      passes: next.passes ?? [],
+    }
+    const source = options?.merge ? mergeWallets(stateRef.current, mergedIncoming) : mergedIncoming
+    const cards = source.cards.map((card) => ({
       ...card,
       brand: card.brand ?? detectBrand(card.number),
     }))
     const ids = new Set(cards.map((card) => card.id))
     const merged: WalletState = {
       ...base,
-      ...next,
+      ...source,
       cards,
-      defaultCardId:
-        next.defaultCardId && ids.has(next.defaultCardId)
-          ? next.defaultCardId
-          : (cards[0]?.id ?? null),
-      transactions: (next.transactions ?? []).filter((txn) => ids.has(txn.cardId)),
-      passes: next.passes ?? [],
-      categoryBudgets: next.categoryBudgets ?? [],
-      dismissedAlerts: next.dismissedAlerts ?? [],
-      notifications: next.notifications ?? [],
+      defaultCardId: ids.has(source.defaultCardId ?? '')
+        ? source.defaultCardId
+        : (stateRef.current.defaultCardId && ids.has(stateRef.current.defaultCardId)
+            ? stateRef.current.defaultCardId
+            : (cards[0]?.id ?? null)),
+      transactions: source.transactions.filter((txn) => ids.has(txn.cardId)),
+      passes: source.passes,
+      categoryBudgets: source.categoryBudgets,
+      dismissedAlerts: source.dismissedAlerts,
+      notifications: source.notifications,
+    }
+    // Keep the current wallet so an accidental restore can be undone. Only the
+    // last four digits are stored here; the vault still holds the ciphertext.
+    try {
+      window.localStorage.setItem(
+        PRE_RESTORE_KEY,
+        JSON.stringify({ at: Date.now(), state: { ...stateRef.current, cards: stateRef.current.cards.map(sealedCard) } }),
+      )
+      setCanUndoRestore(true)
+    } catch {
+      /* no snapshot if storage is full; the restore still runs */
     }
     if (vaultSupported()) {
       const ok = await sealCardDetails(cards, 'Encrypt the card details in this backup')
       if (!ok) return false
-      const stale = stateRef.current.cards
-        .map((card) => card.id)
-        .filter((id) => !ids.has(id))
-      if (stale.length > 0) void forgetCardSecrets(stale)
       savedSignature.current = sensitiveSignature(cards)
       setVaultSealed(true)
       setVaultLocked(false)
@@ -734,5 +842,7 @@ export function useWallet(): WalletApi {
     wipe,
     collectBackup,
     restoreBackup,
+    canUndoRestore,
+    undoRestore,
   }
 }

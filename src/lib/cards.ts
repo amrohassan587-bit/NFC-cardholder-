@@ -196,22 +196,11 @@ export function cardLabel(card: { nickname: string; number: string }): string {
 
 export function currency(value: number, currencyCode = 'USD'): string {
   try {
-    // Let Intl pick the currency's own decimals (JPY 0, KWD 3, most 2).
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: currencyCode }).format(value)
+    // Device locale + the currency's own decimals (JPY 0, KWD 3, most 2).
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currencyCode }).format(value)
   } catch {
     return `${currencyCode} ${value.toFixed(2)}`
   }
-}
-
-export function barcodeBars(code: string): number[] {
-  const bars: number[] = [2, 1, 1, 2]
-  const cleaned = code.replace(/\s+/g, '').toUpperCase() || 'WALLET'
-  for (let i = 0; i < cleaned.length; i += 1) {
-    const code0 = cleaned.charCodeAt(i)
-    bars.push(1 + (code0 % 3), 1 + ((code0 >> 2) % 2), 1 + ((code0 >> 3) % 3), 1)
-  }
-  bars.push(2, 1, 2)
-  return bars
 }
 
 export function nfcSupported(): boolean {

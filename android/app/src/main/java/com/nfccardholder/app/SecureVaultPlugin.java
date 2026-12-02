@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.util.Log;
@@ -116,6 +117,11 @@ public class SecureVaultPlugin extends Plugin {
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
                 .setRandomizedEncryptionRequired(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            // Enrolling a new fingerprint or face would otherwise destroy the key and
+            // silently make every saved card number and CVV undecryptable.
+            spec.setInvalidatedByBiometricEnrollment(false);
+        }
 
         boolean authBound = false;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -141,6 +147,36 @@ public class SecureVaultPlugin extends Plugin {
         generator.init(spec.build());
         Log.d(TAG, "ensureKey: created Keystore key (authBound=" + authBound + ")");
         return generator.generateKey();
+    }
+
+    private void deleteKey() {
+        try {
+            KeyStore keyStore = KeyStore.getInstance(ANDROID_KEYSTORE);
+            keyStore.load(null);
+            if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS);
+            Log.w(TAG, "deleted an invalidated Keystore key");
+        } catch (Exception e) {
+            Log.w(TAG, "could not delete the invalidated key", e);
+        }
+    }
+
+    private boolean isInvalidated(Throwable error) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
+        for (Throwable t = error; t != null; t = t.getCause()) {
+            if (t instanceof KeyPermanentlyInvalidatedException) return true;
+        }
+        return false;
+    }
+
+    /** Reports a crypto failure, distinguishing a wiped security key from a plain error. */
+    private void cryptoFailed(PluginCall call, Exception error) {
+        if (isInvalidated(error)) {
+            deleteKey();
+            fail(call, "KEY_INVALIDATED");
+            return;
+        }
+        Log.e(TAG, "vault crypto failed", error);
+        fail(call, "CIPHER_FAILED");
     }
 
     private boolean deviceSecure() {
@@ -241,6 +277,7 @@ public class SecureVaultPlugin extends Plugin {
             SecretKey key = ensureKey();
             migrateLegacy(key);
             JSONObject cards = new JSONObject();
+            Exception firstFailure = null;
             for (String id : cardIds()) {
                 String stored = prefs().getString(PREF_CARD_PREFIX + id, null);
                 if (stored == null) continue;
@@ -248,7 +285,15 @@ public class SecureVaultPlugin extends Plugin {
                     cards.put(id, new JSONObject(decrypt(key, Base64.decode(stored, Base64.NO_WRAP))));
                 } catch (Exception e) {
                     Log.w(TAG, "load: could not decrypt card " + id, e);
+                    if (firstFailure == null) firstFailure = e;
                 }
+            }
+            if (cards.length() == 0 && firstFailure != null) {
+                // The key was reset (e.g. a new biometric was enrolled): drop the
+                // unreadable ciphertext so the app can ask for the details again or
+                // restore an encrypted backup.
+                cryptoFailed(call, firstFailure);
+                return;
             }
             JSONObject out = new JSONObject();
             out.put("version", 1);
@@ -351,7 +396,7 @@ public class SecureVaultPlugin extends Plugin {
                             action.run();
                         } catch (Exception e) {
                             Log.e(TAG, "vault action failed after authentication", e);
-                            fail(call, "CIPHER_FAILED");
+                            cryptoFailed(call, e);
                         }
                     }
 
@@ -406,7 +451,7 @@ public class SecureVaultPlugin extends Plugin {
                             action.run();
                         } catch (Exception e) {
                             Log.e(TAG, "vault action failed after credential authentication", e);
-                            fail(call, "CIPHER_FAILED");
+                            cryptoFailed(call, e);
                         }
                     }
 

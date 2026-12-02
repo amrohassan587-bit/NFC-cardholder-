@@ -71,6 +71,27 @@ function WalletApp() {
     return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVis) }
   }, [state.autoLockMinutes])
 
+  // Coming back from the background: lock the wallet again after a short grace
+  // period, so card details are not left on screen for anyone who picks the
+  // phone up. The grace period covers the system biometric prompt.
+  useEffect(() => {
+    if (!state.requireUnlock && !wallet.vaultSealed) return
+    let hiddenAt = 0
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now()
+        return
+      }
+      if (hiddenAt && Date.now() - hiddenAt > 20000) {
+        walletRef.current.lockVault()
+        setLocked(true)
+      }
+      hiddenAt = 0
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [state.requireUnlock, wallet.vaultSealed])
+
   // Touch active on any user interaction.
   useEffect(() => {
     const touch = () => walletRef.current.touchActive()
@@ -226,14 +247,20 @@ function WalletApp() {
           }}
           onAddCard={() => setAddCardOpen(true)}
           onCreateBackup={wallet.collectBackup}
-          onRestoreWallet={async (next) => {
-            const ok = await wallet.restoreBackup(next)
+          onRestoreWallet={async (next, options) => {
+            const ok = await wallet.restoreBackup(next, options)
             if (ok) {
               setIndex(0)
               setCardOpenId(null)
               setPassOpenId(null)
             }
             return ok
+          }}
+          canUndoRestore={wallet.canUndoRestore}
+          onUndoRestore={() => {
+            wallet.undoRestore()
+            setIndex(0)
+            setCardOpenId(null)
           }}
           onClearNotifications={wallet.clearNotifications}
           onMarkNotificationRead={wallet.markNotificationRead}

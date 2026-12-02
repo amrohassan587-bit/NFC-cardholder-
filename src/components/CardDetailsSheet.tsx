@@ -77,7 +77,11 @@ export function CardDetailsSheet({
     }
     try {
       await navigator.clipboard.writeText(value)
-      toast(`${what} copied`)
+      toast(`${what} copied — clears in 30s`)
+      // Do not leave a card number or CVV on the clipboard after the fact.
+      window.setTimeout(() => {
+        void navigator.clipboard.writeText('').catch(() => undefined)
+      }, 30000)
     } catch {
       toast('Copy is blocked by this browser')
     }

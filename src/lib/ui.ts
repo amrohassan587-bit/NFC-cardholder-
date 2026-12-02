@@ -28,11 +28,11 @@ export function dayLabel(timestamp: number): string {
 
   if (sameDay(date, today)) return 'Today'
   if (sameDay(date, yesterday)) return 'Yesterday'
-  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+  return date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
 export function timeLabel(timestamp: number): string {
-  const time = new Date(timestamp).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const time = new Date(timestamp).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   return `${dayLabel(timestamp)} · ${time}`
 }
 

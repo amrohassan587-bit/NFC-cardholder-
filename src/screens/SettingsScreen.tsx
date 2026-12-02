@@ -8,7 +8,9 @@ import {
   encryptBackup,
   looksEncrypted,
   pickBackupFile,
+  readManifest,
   saveBackupFile,
+  type BackupManifest,
 } from '../lib/backup'
 import { requestNotificationPermission } from '../lib/notifications'
 import type { WalletState } from '../lib/types'
@@ -37,7 +39,9 @@ interface Props {
   onWipe: () => void
   onAddCard: () => void
   onCreateBackup: () => Promise<WalletState | null>
-  onRestoreWallet: (state: WalletState) => Promise<boolean>
+  onRestoreWallet: (state: WalletState, options?: { merge?: boolean }) => Promise<boolean>
+  canUndoRestore: boolean
+  onUndoRestore: () => void
   onClearNotifications: () => void
   onMarkNotificationRead: (id: string) => void
 }
@@ -62,6 +66,8 @@ export function SettingsScreen({
   onAddCard,
   onCreateBackup,
   onRestoreWallet,
+  canUndoRestore,
+  onUndoRestore,
   onClearNotifications,
   onMarkNotificationRead,
 }: Props) {
@@ -102,6 +108,7 @@ export function SettingsScreen({
   const [backupBusy, setBackupBusy] = useState(false)
   const [backupError, setBackupError] = useState<string | null>(null)
   const [backupFile, setBackupFile] = useState<{ text: string; name: string } | null>(null)
+  const [backupManifest, setBackupManifest] = useState<BackupManifest | null>(null)
 
   const startRestore = async () => {
     setBackupError(null)
@@ -112,10 +119,11 @@ export function SettingsScreen({
       return
     }
     setBackupFile(file)
+    setBackupManifest(readManifest(file.text))
     setBackupMode('import')
   }
 
-  const runBackup = async (passphrase: string) => {
+  const runBackup = async (passphrase: string, merge: boolean) => {
     setBackupBusy(true)
     setBackupError(null)
     try {
@@ -137,14 +145,15 @@ export function SettingsScreen({
       } else {
         if (!backupFile) return
         const payload = await decryptBackup(backupFile.text, passphrase)
-        const ok = await onRestoreWallet(payload.wallet)
+        const ok = await onRestoreWallet(payload.wallet, { merge })
         if (!ok) {
           setBackupError('Restore was cancelled.')
           return
         }
         setBackupMode(null)
         setBackupFile(null)
-        toast('Wallet restored from encrypted backup')
+        setBackupManifest(null)
+        toast(merge ? 'Cards merged from encrypted backup' : 'Wallet restored from encrypted backup')
       }
     } catch (error) {
       setBackupError(
@@ -512,6 +521,24 @@ export function SettingsScreen({
             Restore
           </button>
         </div>
+        {canUndoRestore && (
+          <div className="panel-row">
+            <div>
+              <p className="row-label">Undo last restore</p>
+              <p className="row-sub">Bring back the wallet you had before the last restore.</p>
+            </div>
+            <button
+              className="pill-btn"
+              type="button"
+              onClick={() => {
+                onUndoRestore()
+                toast('Previous wallet restored')
+              }}
+            >
+              Undo
+            </button>
+          </div>
+        )}
         <div className="panel-row">
           <p className="row-sub">
             Backups are encrypted with AES-256-GCM using a key derived from your passphrase
@@ -602,13 +629,15 @@ export function SettingsScreen({
           busy={backupBusy}
           error={backupError}
           fileName={backupFile?.name}
+          manifest={backupManifest}
           onClose={() => {
             if (backupBusy) return
             setBackupMode(null)
             setBackupError(null)
-            if (backupMode === 'import') setBackupFile(null)
+            setBackupFile(null)
+            setBackupManifest(null)
           }}
-          onSubmit={(passphrase) => void runBackup(passphrase)}
+          onSubmit={(passphrase, merge) => void runBackup(passphrase, merge)}
         />
       )}
 

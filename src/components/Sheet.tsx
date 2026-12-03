@@ -14,6 +14,26 @@ const CLOSE_MS = 220
 export function Sheet({ title, onClose, children }: SheetProps) {
   const [closing, setClosing] = useState(false)
   const closingRef = useRef(false)
+  // Height of the area the on-screen keyboard covers. Android WebViews do not
+  // always shrink 100dvh when the keyboard opens, which used to leave the last
+  // fields (pass colour, save button) stranded underneath it.
+  const [keyboard, setKeyboard] = useState(0)
+
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const sync = () => {
+      const covered = Math.round(window.innerHeight - (vv.height + vv.offsetTop))
+      setKeyboard(covered > 80 ? covered : 0)
+    }
+    sync()
+    vv.addEventListener('resize', sync)
+    vv.addEventListener('scroll', sync)
+    return () => {
+      vv.removeEventListener('resize', sync)
+      vv.removeEventListener('scroll', sync)
+    }
+  }, [])
 
   // Animate the sheet down before unmounting it, so closing feels like the
   // reverse of opening instead of a hard cut.
@@ -56,6 +76,11 @@ export function Sheet({ title, onClose, children }: SheetProps) {
         aria-modal="true"
         aria-label={title}
         onMouseDown={(event) => event.stopPropagation()}
+        style={
+          keyboard
+            ? { marginBottom: keyboard, maxHeight: `calc(100dvh - ${keyboard}px - 12px)` }
+            : undefined
+        }
       >
         <div className="sheet-grabber" />
         <div className="sheet-head">

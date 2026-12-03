@@ -242,14 +242,18 @@ export function AddPassSheet({ onClose, onSave }: AddPassSheetProps) {
           />
         </div>
 
-        <div className="field">
-          <span className="label">Color</span>
-          <ThemePicker value={theme} onChange={setTheme} />
-        </div>
+        {/* Stays pinned to the bottom of the sheet so the colour and the save
+            button remain reachable while the on-screen keyboard is open. */}
+        <div className="form-footer">
+          <div className="field">
+            <span className="label">Color</span>
+            <ThemePicker value={theme} onChange={setTheme} />
+          </div>
 
-        <button className="primary-btn" type="submit">
-          Add pass
-        </button>
+          <button className="primary-btn" type="submit">
+            Add pass
+          </button>
+        </div>
       </form>
     </Sheet>
   )

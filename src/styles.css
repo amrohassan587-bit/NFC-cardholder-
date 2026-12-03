@@ -79,7 +79,8 @@ button {
 
 .screen {
   flex: 1;
-  padding: calc(20px + env(safe-area-inset-top)) 20px calc(108px + env(safe-area-inset-bottom));
+  padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+    calc(108px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   animation: screen-in 0.34s var(--ease-spring) both;
 }
 
@@ -2113,18 +2114,20 @@ button {
 /* ---------- tab bar ---------- */
 .tabbar {
   position: fixed;
-  bottom: 0;
+  bottom: calc(14px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
-  width: 100%;
-  max-width: 520px;
+  width: calc(100% - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-width: 488px;
   z-index: 40;
   display: flex;
   justify-content: space-around;
-  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(20px);
-  border-top: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.65);
 }
 
 .tab {
@@ -2137,7 +2140,7 @@ button {
   color: var(--muted);
   font-size: 11px;
   padding: 7px 20px;
-  border-radius: 16px;
+  border-radius: 999px;
   cursor: pointer;
   transition: color 0.2s ease, background 0.3s var(--ease-spring), transform 0.2s var(--ease-spring);
 }
@@ -2281,8 +2284,8 @@ button {
 
 @media (max-width: 380px) {
   .screen {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: calc(16px + env(safe-area-inset-left));
+    padding-right: calc(16px + env(safe-area-inset-right));
   }
 
   .card-face {
@@ -2966,4 +2969,101 @@ select.detect-row-input option {
   overflow-wrap: anywhere;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12.5px;
+}
+
+/* ---------- device fit ------------------------------------------------- */
+/* Coarse pointers (phones/tablets) get 16px fields so the on-screen keyboard
+   never zooms the page and pushes the sheet's actions out of reach. */
+@media (pointer: coarse) {
+  .input,
+  .search-input,
+  .detect-row-input {
+    font-size: 16px;
+  }
+}
+
+/* Sticky action block at the bottom of forms: the colour swatches and the save
+   button stay on screen above the keyboard while the rest of the form scrolls. */
+.form-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0 -20px;
+  padding: 18px 20px 10px;
+  background: linear-gradient(to bottom, transparent, var(--surface) 18px);
+}
+
+/* Notched phones in landscape: keep content clear of the side cutouts. */
+.sheet-backdrop {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Short screens (landscape phones, small devices): shrink chrome so the
+   first screenful still shows the card, actions and tabs. */
+@media (max-height: 560px) and (orientation: landscape) {
+  .screen {
+    padding-top: calc(12px + env(safe-area-inset-top));
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  .carousel-stage {
+    max-height: 62vh;
+  }
+
+  .tabbar {
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    padding: 5px 8px;
+  }
+
+  .tab {
+    padding: 4px 16px;
+  }
+
+  .sheet {
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+}
+
+/* Very narrow phones. */
+@media (max-width: 340px) {
+  .screen {
+    padding-left: calc(14px + env(safe-area-inset-left));
+    padding-right: calc(14px + env(safe-area-inset-right));
+  }
+
+  .page-title {
+    font-size: 25px;
+  }
+
+  .chip-row {
+    gap: 8px;
+  }
+
+  .chip {
+    padding: 11px 6px;
+    font-size: 11.5px;
+  }
+
+  .tab {
+    padding: 7px 12px;
+  }
+
+  .pass-sheet-body,
+  .pass-sheet-head {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* Large phones/tablets: give the sheet and pass view a little more room. */
+@media (min-width: 600px) {
+  .sheet,
+  .pass-sheet {
+    max-width: 540px;
+  }
 }

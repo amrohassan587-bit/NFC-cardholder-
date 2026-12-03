@@ -26,7 +26,7 @@ interface Props {
   onChangeName: (name: string) => void
   onTheme: (theme: 'dark' | 'light') => void
   onRequireUnlock: (value: boolean) => void
-  onSetAppLock?: (value: boolean) => void
+  onSetAppLock: (value: boolean) => void
   onSetMonthlyBudget: (value: number | null) => void
   onSetCategoryBudget: (category: Category, limit: number | null) => void
   onSetPrivacyMode: (value: boolean) => void
@@ -289,7 +289,7 @@ export function SettingsScreen({
             aria-checked={state.appLock}
             aria-label="App lock"
             className={`switch${state.appLock ? ' on' : ''}`}
-            onClick={() => onSetAppLock?.(!state.appLock)}
+            onClick={() => onSetAppLock(!state.appLock)}
           >
             <span className="knob" />
           </button>

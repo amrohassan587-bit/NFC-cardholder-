@@ -207,8 +207,7 @@ export function detectIssuer(digits: string): IssuerGuess {
       bin.type === 'CREDIT' ? 'credit' : bin.type === 'DEBIT' ? 'debit' : bin.type === 'PREPAID' ? 'prepaid' : null
     let countryName = bin.country
     try {
-      const dn = new Intl.DisplayNames(['en'], { type: 'region' })
-      countryName = dn.of(bin.country) ?? bin.country
+      if (REGION_NAMES) countryName = REGION_NAMES.of(bin.country) ?? bin.country
     } catch {
       /* keep the code */
     }
@@ -216,7 +215,7 @@ export function detectIssuer(digits: string): IssuerGuess {
       bank: bin.issuer,
       country: countryName,
       countryCode: bin.country,
-      currency: null,
+      currency: bin.currency,
       funding: fundingFromType,
     }
   }
@@ -228,6 +227,15 @@ export function detectIssuer(digits: string): IssuerGuess {
   }
   return EMPTY
 }
+
+/** Cached region-name formatter (Intl.DisplayNames is not always available). */
+const REGION_NAMES = (() => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'region' })
+  } catch {
+    return null
+  }
+})()
 
 /** True when the lookup recognised the bank (not just the network's home country). */
 export function issuerKnown(guess: IssuerGuess): boolean {

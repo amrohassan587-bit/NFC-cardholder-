@@ -227,3 +227,28 @@ export function currencyLabel(code: string): string {
   const c = currencyInfo(code)
   return `${c.code} · ${c.name}`
 }
+
+/**
+ * Best-effort mapping from an ISO 3166-1 alpha-2 country code to its primary
+ * ISO 4217 currency. Used to fill in a currency when only the country is known
+ * (e.g. from a BIN lookup). Returns null for unknown / multi-currency countries.
+ */
+export const COUNTRY_CURRENCY: Record<string, string> = {
+  AD: 'EUR', AE: 'AED', AR: 'ARS', AT: 'EUR', AU: 'AUD', BE: 'EUR', BG: 'BGN',
+  BH: 'BHD', BM: 'BMD', BO: 'BOB', BR: 'BRL', BS: 'BSD', BZ: 'BZD', CA: 'CAD',
+  CH: 'CHF', CL: 'CLP', CM: 'XAF', CN: 'CNY', CO: 'COP', CR: 'CRC', CZ: 'CZK',
+  DE: 'EUR', DK: 'DKK', DO: 'DOP', DZ: 'DZD', EC: 'USD', EE: 'EUR', ES: 'EUR',
+  ET: 'ETB', FI: 'EUR', FR: 'EUR', GB: 'GBP', GE: 'GEL', GH: 'GHS', GR: 'EUR',
+  GT: 'GTQ', HK: 'HKD', HN: 'HNL', HU: 'HUF', ID: 'IDR', IE: 'EUR', IL: 'ILS',
+  IN: 'INR', IS: 'ISK', IT: 'EUR', JP: 'JPY', KR: 'KRW', LB: 'LBP', LT: 'EUR',
+  LV: 'EUR', MO: 'MOP', MT: 'EUR', MX: 'MXN', MY: 'MYR', NA: 'NAD', NG: 'NGN',
+  NL: 'EUR', NO: 'NOK', NZ: 'NZD', OM: 'OMR', PE: 'PEN', PH: 'PHP', PK: 'PKR',
+  PL: 'PLN', PR: 'USD', PT: 'EUR', QA: 'QAR', RO: 'RON', RS: 'RSD', RU: 'RUB',
+  SA: 'SAR', SE: 'SEK', SG: 'SGD', SI: 'EUR', SK: 'EUR', SV: 'USD', TG: 'XOF',
+  TH: 'THB', TN: 'TND', TR: 'TRY', TW: 'TWD', UA: 'UAH', US: 'USD', UY: 'UYU',
+  VE: 'VES', ZA: 'ZAR',
+}
+
+export function currencyForCountry(code: string): string | null {
+  return COUNTRY_CURRENCY[code.toUpperCase()] ?? null
+}

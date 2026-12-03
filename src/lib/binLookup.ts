@@ -1,10 +1,12 @@
 import type { BinRange } from './binData'
+import { currencyForCountry } from './currencies'
 
 export interface BinInfo {
   issuer: string
   scheme: string
   type: string
   country: string
+  currency: string | null
 }
 
 let cache: BinRange[] | null = null
@@ -41,13 +43,10 @@ export function lookupBinSync(pan: string): BinInfo | null {
   for (let i = candidate; i >= 0 && i >= candidate - 4; i--) {
     const [start, end, bank, scheme, type, country] = cache[i]
     if (prefix >= start && prefix <= end) {
-      return { issuer: bank, scheme, type, country }
+      return { issuer: bank, scheme, type, country, currency: currencyForCountry(country) }
     }
   }
   return null
 }
 
-export async function lookupBin(pan: string): Promise<BinInfo | null> {
-  await loadBins()
-  return lookupBinSync(pan)
-}
+

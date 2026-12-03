@@ -76,9 +76,13 @@ export function AddCardSheet({ owner, defaultCurrency, onClose, onSave }: AddCar
   // re-run issuer detection once it is available.
   useEffect(() => {
     let cancelled = false
-    void loadBins().then(() => {
-      if (!cancelled) setBinsReady(true)
-    })
+    void loadBins()
+      .then(() => {
+        if (!cancelled) setBinsReady(true)
+      })
+      .catch(() => {
+        /* BIN database unavailable; hand-curated table still works. */
+      })
     return () => {
       cancelled = true
     }

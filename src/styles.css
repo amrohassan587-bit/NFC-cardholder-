@@ -2987,13 +2987,21 @@ select.detect-row-input option {
 .form-footer {
   position: sticky;
   bottom: 0;
-  z-index: 2;
+  z-index: 5;
   display: flex;
   flex-direction: column;
   gap: 14px;
   margin: 0 -20px;
-  padding: 18px 20px 10px;
-  background: linear-gradient(to bottom, transparent, var(--surface) 18px);
+  padding: 18px 20px calc(14px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 24px -12px rgba(0, 0, 0, 0.35);
+}
+
+/* Give the scroll area room so the sticky footer never overlaps the last field. */
+.sheet-body {
+  padding-bottom: 8px;
+  scroll-padding-bottom: 12px;
 }
 
 /* Notched phones in landscape: keep content clear of the side cutouts. */

@@ -28,7 +28,7 @@ function WalletApp() {
   const [passOpenId, setPassOpenId] = useState<string | null>(null)
   const [addCardOpen, setAddCardOpen] = useState(false)
   const [tapCardId, setTapCardId] = useState<string | null>(null)
-  const [locked, setLocked] = useState(false)
+  const [locked, setLocked] = useState<boolean>(state.appLock)
 
   // Handle PWA shortcut query params.
   useEffect(() => {
@@ -75,7 +75,7 @@ function WalletApp() {
   // period, so card details are not left on screen for anyone who picks the
   // phone up. The grace period covers the system biometric prompt.
   useEffect(() => {
-    if (!state.requireUnlock && !wallet.vaultSealed) return
+    if (!state.appLock && !state.requireUnlock && !wallet.vaultSealed) return
     let hiddenAt = 0
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
@@ -90,7 +90,15 @@ function WalletApp() {
     }
     document.addEventListener('visibilitychange', onVisibility)
     return () => document.removeEventListener('visibilitychange', onVisibility)
-  }, [state.requireUnlock, wallet.vaultSealed])
+  }, [state.appLock, state.requireUnlock, wallet.vaultSealed])
+
+  // App lock: lock the wallet and show the unlock gate whenever the toggle
+  // is turned on (or on first launch with it enabled).
+  useEffect(() => {
+    if (!state.appLock) return
+    walletRef.current.lockVault()
+    setLocked(true)
+  }, [state.appLock])
 
   // Touch active on any user interaction.
   useEffect(() => {
@@ -240,6 +248,7 @@ function WalletApp() {
           onChangeName={wallet.setOwner}
           onTheme={wallet.setTheme}
           onRequireUnlock={wallet.setRequireUnlock}
+          onSetAppLock={wallet.setAppLock}
           onSetMonthlyBudget={wallet.setMonthlyBudget}
           onSetCategoryBudget={wallet.setCategoryBudget}
           onSetPrivacyMode={wallet.setPrivacyMode}

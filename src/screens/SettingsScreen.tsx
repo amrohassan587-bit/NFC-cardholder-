@@ -26,6 +26,7 @@ interface Props {
   onChangeName: (name: string) => void
   onTheme: (theme: 'dark' | 'light') => void
   onRequireUnlock: (value: boolean) => void
+  onSetAppLock?: (value: boolean) => void
   onSetMonthlyBudget: (value: number | null) => void
   onSetCategoryBudget: (category: Category, limit: number | null) => void
   onSetPrivacyMode: (value: boolean) => void
@@ -54,6 +55,7 @@ export function SettingsScreen({
   onChangeName,
   onTheme,
   onRequireUnlock,
+  onSetAppLock,
   onSetMonthlyBudget,
   onSetCategoryBudget,
   onSetPrivacyMode,
@@ -269,6 +271,25 @@ export function SettingsScreen({
             aria-label="Ask before paying"
             className={`switch${state.requireUnlock ? ' on' : ''}`}
             onClick={() => onRequireUnlock(!state.requireUnlock)}
+          >
+            <span className="knob" />
+          </button>
+        </div>
+        <div className="panel-row">
+          <div className="row-lead">
+            <LockIcon size={20} />
+            <div>
+              <p className="row-label">App lock</p>
+              <p className="row-sub">Require a fingerprint, face or device PIN to open the app or return to it.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={state.appLock}
+            aria-label="App lock"
+            className={`switch${state.appLock ? ' on' : ''}`}
+            onClick={() => onSetAppLock?.(!state.appLock)}
           >
             <span className="knob" />
           </button>

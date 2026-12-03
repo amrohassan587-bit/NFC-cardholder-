@@ -233,6 +233,7 @@ function seed(): WalletState {
     passes,
     theme: 'dark',
     requireUnlock: false,
+    appLock: false,
     currency: 'USD',
     monthlyBudget: null,
     categoryBudgets: [],
@@ -255,6 +256,7 @@ function emptyWallet(): WalletState {
     passes: [],
     theme: 'dark',
     requireUnlock: false,
+    appLock: false,
     currency: 'USD',
     monthlyBudget: null,
     categoryBudgets: [],
@@ -285,6 +287,7 @@ function load(): WalletState {
       monthlyBudget: parsed.monthlyBudget ?? base.monthlyBudget,
       categoryBudgets: parsed.categoryBudgets ?? base.categoryBudgets,
       privacyMode: parsed.privacyMode ?? base.privacyMode,
+      appLock: parsed.appLock ?? base.appLock,
       autoLockMinutes: parsed.autoLockMinutes ?? base.autoLockMinutes,
       travelMode: parsed.travelMode ?? base.travelMode,
       lastActive: parsed.lastActive ?? base.lastActive,
@@ -324,6 +327,7 @@ export interface WalletApi {
   setOwner: (name: string) => void
   setTheme: (theme: 'dark' | 'light') => void
   setRequireUnlock: (value: boolean) => void
+  setAppLock: (value: boolean) => void
   setMonthlyBudget: (value: number | null) => void
   setCategoryBudget: (category: Category, limit: number | null) => void
   setPrivacyMode: (value: boolean) => void
@@ -693,6 +697,10 @@ export function useWallet(): WalletApi {
     setState((prev) => ({ ...prev, requireUnlock: value }))
   }, [])
 
+  const setAppLock = useCallback((value: boolean) => {
+    setState((prev) => ({ ...prev, appLock: value }))
+  }, [])
+
   const setMonthlyBudget = useCallback((value: number | null) => {
     setState((prev) => ({ ...prev, monthlyBudget: value }))
   }, [])
@@ -905,6 +913,7 @@ export function useWallet(): WalletApi {
     setOwner,
     setTheme,
     setRequireUnlock,
+    setAppLock,
     setMonthlyBudget,
     setCategoryBudget,
     setPrivacyMode,

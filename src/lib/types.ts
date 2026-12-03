@@ -98,6 +98,7 @@ export interface WalletState {
   passes: Pass[]
   theme: 'dark' | 'light'
   requireUnlock: boolean
+  appLock: boolean
   currency: string
   monthlyBudget: number | null
   categoryBudgets: CategoryBudget[]

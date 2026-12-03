@@ -177,6 +177,7 @@ recovered by you or by anyone else.
 - Plain CSS with custom properties (theme tokens), no UI framework
 - **Capacitor 6** wraps the same bundle into the Android app
 - No backend, no analytics, no external requests
+- BIN/issuer data from [binlist/data](https://github.com/binlist/data) (CC BY 4.0), bundled offline
 
 ## Project structure
 

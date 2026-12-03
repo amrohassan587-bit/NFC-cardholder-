@@ -12,6 +12,7 @@ import {
   numberLengthOk,
 } from '../lib/cards'
 import { detectIssuer, FUNDING_LABEL, type Funding } from '../lib/issuers'
+import { loadBins } from '../lib/binLookup'
 import { CURRENCIES, currencyInfo } from '../lib/currencies'
 import type { ThemeKey, WalletCard } from '../lib/types'
 import { BrandMark, ThemePicker } from './CardFace'
@@ -60,6 +61,7 @@ export function AddCardSheet({ owner, defaultCurrency, onClose, onSave }: AddCar
   const [debug, setDebug] = useState(false)
   const [transcript, setTranscript] = useState<string[] | null>(null)
   const [nfc, setNfc] = useState<{ supported: boolean; enabled: boolean } | null>(null)
+  const [binsReady, setBinsReady] = useState(false)
 
   // Never leave Android reader mode on when the sheet closes mid-read.
   useEffect(() => () => { void cancelNfcCardRead() }, [])
@@ -70,9 +72,21 @@ export function AddCardSheet({ owner, defaultCurrency, onClose, onSave }: AddCar
     void nfcStatus().then(setNfc)
   }, [])
 
+  // Load the offline BIN database lazily so it doesn't block first paint;
+  // re-run issuer detection once it is available.
+  useEffect(() => {
+    let cancelled = false
+    void loadBins().then(() => {
+      if (!cancelled) setBinsReady(true)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   const digits = digitsOnly(number)
   const brand = detectBrand(digits)
-  const guess = useMemo(() => detectIssuer(digits), [digits])
+  const guess = useMemo(() => detectIssuer(digits), [digits, binsReady])
 
   // Fill the detected bank/currency as digits arrive, but never overwrite what
   // the user typed or picked by hand.

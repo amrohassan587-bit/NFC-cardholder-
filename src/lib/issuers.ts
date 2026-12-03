@@ -1,4 +1,5 @@
 import { detectBrand, type Brand } from './cards'
+import { lookupBinSync } from './binLookup'
 
 export type Funding = 'credit' | 'debit' | 'prepaid'
 
@@ -194,6 +195,29 @@ export function detectIssuer(digits: string): IssuerGuess {
       countryCode: match.code,
       currency: match.currency,
       funding: match.funding ?? null,
+    }
+  }
+
+  // Broader offline lookup from the bundled binlist/data ranges (CC BY 4.0).
+  // This recognises thousands of issuers the hand-curated table above does not;
+  // every value it suggests can still be edited before the card is saved.
+  const bin = lookupBinSync(digits)
+  if (bin) {
+    const fundingFromType =
+      bin.type === 'CREDIT' ? 'credit' : bin.type === 'DEBIT' ? 'debit' : bin.type === 'PREPAID' ? 'prepaid' : null
+    let countryName = bin.country
+    try {
+      const dn = new Intl.DisplayNames(['en'], { type: 'region' })
+      countryName = dn.of(bin.country) ?? bin.country
+    } catch {
+      /* keep the code */
+    }
+    return {
+      bank: bin.issuer,
+      country: countryName,
+      countryCode: bin.country,
+      currency: null,
+      funding: fundingFromType,
     }
   }
 

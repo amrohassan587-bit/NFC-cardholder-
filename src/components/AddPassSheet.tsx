@@ -7,7 +7,7 @@ import {
   passTagStatus,
   readPassTag,
   type PassTagRead,
-} from '../lib/passRead'
+} from '../lib/nfc'
 import { Sheet } from './Sheet'
 import { ThemePicker } from './CardFace'
 import { ContactlessIcon } from './Icons'

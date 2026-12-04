@@ -10,12 +10,12 @@ shipped as an installable **Android APK** as well as a normal website.
 
 ## Try it
 
-**Android APK v1.13.14 (no build tools needed):**
+**Android APK v1.13.15 (no build tools needed):**
 
-[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.13.14%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@abfd338/apk/nfc-cardholder-1.13.14-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.13.15%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@1865566/apk/nfc-cardholder-1.13.15-debug.apk)
 
 Download link:
-**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@abfd338/apk/nfc-cardholder-1.13.14-debug.apk**
+**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@1865566/apk/nfc-cardholder-1.13.15-debug.apk**
 
 7.9 MB · Android 5.1+ (minSdk 22, targetSdk 34)
 
@@ -23,7 +23,7 @@ Download link:
 > generic binary (`application/octet-stream`) and some phone browsers open a blank tab instead
 > of saving it; the CDN link is sent as `application/vnd.android.package-archive`, so the
 > browser downloads it as a file. The APK in the repo is
-> `apk/nfc-cardholder-1.13.14-debug.apk` — if a link ever fails, open that file on GitHub and
+> `apk/nfc-cardholder-1.13.15-debug.apk` — if a link ever fails, open that file on GitHub and
 > press **Download raw file**.
 
 To install: open the link on your phone, download the file, then tap it. Android will ask you
@@ -126,10 +126,11 @@ npm run dev      # http://localhost:3000
 - Restore shows a readable summary of the file (cards, payments, passes, export date) before
   asking for the passphrase, can **merge** into the current wallet instead of replacing it,
   and keeps the previous wallet so the restore can be undone
-- **Paymob checkout**: paste a Paymob hosted-checkout (payment link) URL in Settings and the
-  **Open checkout** button hands it to the in-app browser. The app never sees a secret key,
-  card number or payment result — it is a hand-off to Paymob's own hosted page, so paying and
-  confirming the payment happen on Paymob, not in the wallet
+- **Paymob checkout**: Settings → Paymob checkout takes the URL and app token of the small
+  backend in [`server/`](server/README.md), plus an amount in EGP. **Pay** asks that backend to
+  create a Payment Intention and opens Paymob's Unified Checkout in the in-app browser;
+  **Check** reads the status back. The Secret Key and HMAC Secret live only on the server, and
+  the wallet only reports “paid” when that server has verified Paymob's HMAC-signed callback
 - **Privacy hardening**: screenshots and the recent-apps preview are blocked on Android, the
   wallet re-locks after coming back from the background, and a copied card number or CVV is
   cleared from the clipboard after 30 seconds
@@ -144,7 +145,9 @@ Keystore, and only the brand and last four digits stay in local storage. Reading
 requires a fingerprint, face or PIN prompt. The prompt always asks for the fingerprint or
 face first and offers the PIN only from the `Use PIN` button. Each card's ciphertext is kept
 in its own entry, so removing a card deletes its encrypted number and CVV immediately, with
-no prompt. There is no account, no server and no network calls. The first launch seeds two
+no prompt. There is no account, and the wallet itself makes no network calls: the optional
+Paymob backend in `server/` is a separate process and stays unconfigured until you set it up.
+The first launch seeds two
 demo cards, two passes and six transactions.
 
 **Encrypted backup.** Settings → Backup creates a single `.json` file that is AES-256-GCM
@@ -186,7 +189,8 @@ recovered by you or by anyone else.
 - **React 18** + **TypeScript**, built with **Vite 5**
 - Plain CSS with custom properties (theme tokens), no UI framework
 - **Capacitor 6** wraps the same bundle into the Android app
-- No backend, no analytics, no external requests
+- No analytics and no third-party requests from the wallet itself; the only network path is
+  the optional Paymob backend in `server/`
 - BIN/issuer data from [binlist/data](https://github.com/binlist/data) (CC BY 4.0), bundled offline
 
 ## Project structure
@@ -207,8 +211,14 @@ recovered by you or by anyone else.
 │   ├── nfc-cardholder-1.11.0-debug.apk  previous debug APK
 │   ├── nfc-cardholder-1.12.0-debug.apk  previous debug APK
 │   ├── nfc-cardholder-1.13.5-debug.apk  prebuilt debug APK (NFC card reading)
-│   └── nfc-cardholder-1.13.14-debug.apk debug APK (Paymob checkout hand-off)
+│   └── nfc-cardholder-1.13.15-debug.apk debug APK (Paymob backend checkout)
 ├── android/                             Capacitor Android project (Gradle)
+├── server/                              optional Paymob backend (Node/Express)
+│   ├── src/app.js                       intention, status and HMAC webhook routes
+│   ├── src/intention.js                 Payment Intention API client
+│   ├── src/hmac.js                      HMAC-SHA512 signing and verification
+│   ├── src/store.js                     JSON payment records
+│   └── .env.example                     credentials and configuration
 ├── docs/
 │   ├── icon-1024.png                    app icon source
 │   └── screenshots/                     phone screenshots used above
@@ -248,7 +258,7 @@ recovered by you or by anyone else.
 │       ├── cardScan.ts                  camera card scanner bridge (CameraX + ML Kit)
 │       ├── cardRead.ts                  NFC EMV card reader bridge
 │       ├── hceDemo.ts                   in-app card emulation demo bridge
-│       ├── paymob.ts                    Paymob hosted-checkout URL check and hand-off
+│       ├── paymob.ts                    Paymob backend client: checkout and status
 │       ├── nfc.ts                       reader-mode NFC listener, diagnostics, Web NFC fallback
 │       ├── secureVault.ts               Keystore-encrypted card details bridge
 │       ├── store.ts                     wallet state, persistence and seed data
@@ -402,11 +412,28 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   1.13.14). The Paymob panel is in Settings and `@capacitor/browser` is synced into the
   Android project. No Paymob account or checkout URL exists here, so opening a real hosted
   checkout and completing a payment were not exercised.
+- v1.13.15 builds: `npm run build` and `assembleDebug` pass (versionCode 32, versionName
+  1.13.15). The Settings panel now drives the Paymob backend (URL, app token, EGP amount,
+  Pay and Check) and `@capacitor/browser` is still the checkout hand-off. `server/` has a
+  repeatable `npm test` suite (11 tests: token auth, intention payload and checkout URL,
+  amount validation, wrong/missing HMAC, verified success, persistence, duplicate callback,
+  declined, amount mismatch, Paymob API failure). No real Paymob call or payment was made.
+- Paymob backend runtime check: `server/` also passes 21 checks against a mocked
+  Intention API — shared-token auth, the region checkout URL, wrong and missing HMAC rejected
+  with no state change, a verified success stored as paid, duplicate callbacks ignored, and a
+  wrong amount flagged instead of paid. No real Paymob call, checkout or payment was made: there
+  are no merchant credentials in this environment.
 
 ## Limitations
 
-- **Payments are simulated.** No card network, issuer or terminal is contacted; card numbers
-  never leave the device. It is a UI/UX demonstration, not a payment app.
+- **Tap-to-pay is simulated.** No card network, issuer or terminal is contacted; card numbers
+  never leave the device. The Paymob checkout is a real hosted checkout when `server/` is
+  configured with live keys, but it is an online payment page — it does not make the phone a
+  contactless card at a terminal, and the wallet's own tap flow stays a demonstration.
+- **The Paymob backend is a starting point, not production billing.** It keeps records in one
+  JSON file, uses a single shared app token for the app, and has no refunds, webhook retry
+  queue or admin UI. Put it behind a real database and per-user authentication before taking
+  live money, and give it a public HTTPS URL — Paymob cannot reach localhost.
 - **Web NFC** works in Chromium on Android over HTTPS (or localhost). In the **APK**, tag
   reads go through the phone's native NFC adapter, so a real tag tap registers the payment
   on any NFC-capable device; on devices without NFC (or with NFC turned off) the app falls

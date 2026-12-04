@@ -10,12 +10,12 @@ shipped as an installable **Android APK** as well as a normal website.
 
 ## Try it
 
-**Android APK v1.13.15 (no build tools needed):**
+**Android APK v1.14.0 (no build tools needed):**
 
-[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.13.15%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@1865566/apk/nfc-cardholder-1.13.15-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-NFC%20Cardholder%201.14.0%20APK-2b6fe3?style=for-the-badge)](https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@054dd17/apk/nfc-cardholder-1.14.0-debug.apk)
 
 Download link:
-**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@1865566/apk/nfc-cardholder-1.13.15-debug.apk**
+**https://cdn.jsdelivr.net/gh/amrohassan587-bit/NFC-cardholder-@054dd17/apk/nfc-cardholder-1.14.0-debug.apk**
 
 7.9 MB · Android 5.1+ (minSdk 22, targetSdk 34)
 
@@ -23,7 +23,7 @@ Download link:
 > generic binary (`application/octet-stream`) and some phone browsers open a blank tab instead
 > of saving it; the CDN link is sent as `application/vnd.android.package-archive`, so the
 > browser downloads it as a file. The APK in the repo is
-> `apk/nfc-cardholder-1.13.15-debug.apk` — if a link ever fails, open that file on GitHub and
+> `apk/nfc-cardholder-1.14.0-debug.apk` — if a link ever fails, open that file on GitHub and
 > press **Download raw file**.
 
 To install: open the link on your phone, download the file, then tap it. Android will ask you
@@ -126,11 +126,12 @@ npm run dev      # http://localhost:3000
 - Restore shows a readable summary of the file (cards, payments, passes, export date) before
   asking for the passphrase, can **merge** into the current wallet instead of replacing it,
   and keeps the previous wallet so the restore can be undone
-- **Paymob checkout**: Settings → Paymob checkout takes the URL and app token of the small
-  backend in [`server/`](server/README.md), plus an amount in EGP. **Pay** asks that backend to
-  create a Payment Intention and opens Paymob's Unified Checkout in the in-app browser;
-  **Check** reads the status back. The Secret Key and HMAC Secret live only on the server, and
-  the wallet only reports “paid” when that server has verified Paymob's HMAC-signed callback
+- **Paymob checkout**: Settings → Paymob checkout takes the URL of the small backend in
+  [`server/`](server/README.md), an amount in EGP, and a wallet account (sign in, or create
+  one). **Pay** asks that backend to create a Payment Intention and opens Paymob's Unified
+  Checkout in the in-app browser; **Check** reads the status back. The Secret Key and HMAC
+  Secret live only on the server, each payment belongs to the signed-in account, and the
+  wallet only reports “paid” when that server has verified Paymob's HMAC-signed callback
 - **Privacy hardening**: screenshots and the recent-apps preview are blocked on Android, the
   wallet re-locks after coming back from the background, and a copied card number or CVV is
   cleared from the clipboard after 30 seconds
@@ -145,8 +146,9 @@ Keystore, and only the brand and last four digits stay in local storage. Reading
 requires a fingerprint, face or PIN prompt. The prompt always asks for the fingerprint or
 face first and offers the PIN only from the `Use PIN` button. Each card's ciphertext is kept
 in its own entry, so removing a card deletes its encrypted number and CVV immediately, with
-no prompt. There is no account, and the wallet itself makes no network calls: the optional
-Paymob backend in `server/` is a separate process and stays unconfigured until you set it up.
+no prompt. The wallet itself needs no account and makes no network calls: the optional
+Paymob backend in `server/` is a separate process with its own accounts, and it stays
+unconfigured until you set it up.
 The first launch seeds two
 demo cards, two passes and six transactions.
 
@@ -211,13 +213,20 @@ recovered by you or by anyone else.
 │   ├── nfc-cardholder-1.11.0-debug.apk  previous debug APK
 │   ├── nfc-cardholder-1.12.0-debug.apk  previous debug APK
 │   ├── nfc-cardholder-1.13.5-debug.apk  prebuilt debug APK (NFC card reading)
-│   └── nfc-cardholder-1.13.15-debug.apk debug APK (Paymob backend checkout)
+│   ├── nfc-cardholder-1.13.15-debug.apk previous debug APK (shared-token Paymob panel)
+│   └── nfc-cardholder-1.14.0-debug.apk debug APK (account sign-in + Paymob backend)
 ├── android/                             Capacitor Android project (Gradle)
-├── server/                              optional Paymob backend (Node/Express)
-│   ├── src/app.js                       intention, status and HMAC webhook routes
+├── server/                              optional backend (Node/Express + Postgres)
+│   ├── migrations/001_init.sql          users, sessions, payments, events and ledger
+│   ├── src/app.js                       auth, payment, ledger and HMAC webhook routes
+│   ├── src/auth.js                      scrypt password hashing and session tokens
+│   ├── src/repo.js                      all SQL for accounts, payments and the ledger
+│   ├── src/db.js                        Postgres connection pool
+│   ├── src/migrate.js                   advisory-locked migration runner
+│   ├── src/ratelimit.js                 in-memory auth and payment rate limits
 │   ├── src/intention.js                 Payment Intention API client
 │   ├── src/hmac.js                      HMAC-SHA512 signing and verification
-│   ├── src/store.js                     JSON payment records
+│   ├── test/                            node:test suite against a real Postgres
 │   └── .env.example                     credentials and configuration
 ├── docs/
 │   ├── icon-1024.png                    app icon source
@@ -418,11 +427,23 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   repeatable `npm test` suite (11 tests: token auth, intention payload and checkout URL,
   amount validation, wrong/missing HMAC, verified success, persistence, duplicate callback,
   declined, amount mismatch, Paymob API failure). No real Paymob call or payment was made.
-- Paymob backend runtime check: `server/` also passes 21 checks against a mocked
-  Intention API — shared-token auth, the region checkout URL, wrong and missing HMAC rejected
-  with no state change, a verified success stored as paid, duplicate callbacks ignored, and a
-  wrong amount flagged instead of paid. No real Paymob call, checkout or payment was made: there
-  are no merchant credentials in this environment.
+- v1.14.0 builds: `npm run build` and `assembleDebug` pass (versionCode 33, versionName
+  1.14.0), and the bundle inside the APK contains the account sign-in panel. This release pairs
+  the app with the Postgres backend in `server/`: Settings → Paymob checkout now offers email +
+  password with Sign in / Create account / Sign out and sends a bearer session, replacing the
+  1.13.15 shared app token. **That makes it incompatible with a server still using the old
+  `APP_TOKEN`** — update `server/` to this commit first. The sign-in panel has not been viewed
+  on a phone, and no real Paymob payment was made.
+- Backend foundation: `server/` runs on Postgres with accounts and
+  a ledger, and `cd server && npm test` passes 17 tests against a real Postgres 17 instance
+  (embedded binaries, no Docker): scrypt-hashed registration, duplicate-email and weak-password
+  rejection, login that does not reveal whether an email exists, logout and per-device session
+  revocation with per-user isolation, expired-session 401s, login rate limiting, an intention
+  tied to the signed-in user, amount validation before Paymob, wrong/missing HMAC leaving state
+  untouched, paid/declined/mismatch handling, idempotent retries that produce exactly one
+  ledger deposit, and a 502 with no row when Paymob rejects the intention. The app's Settings
+  panel now signs in and sends the bearer session. No real Paymob call or payment was made, and
+  no APK was rebuilt for this change.
 
 ## Limitations
 
@@ -430,10 +451,14 @@ splash screens in `android/app/src/main/res` are generated by `scripts/make-icon
   never leave the device. The Paymob checkout is a real hosted checkout when `server/` is
   configured with live keys, but it is an online payment page — it does not make the phone a
   contactless card at a terminal, and the wallet's own tap flow stays a demonstration.
-- **The Paymob backend is a starting point, not production billing.** It keeps records in one
-  JSON file, uses a single shared app token for the app, and has no refunds, webhook retry
-  queue or admin UI. Put it behind a real database and per-user authentication before taking
-  live money, and give it a public HTTPS URL — Paymob cannot reach localhost.
+- **The backend is an application backend, not production billing.** It uses Postgres with
+  per-user accounts, scrypt password hashes, revocable bearer sessions and an append-only
+  ledger of verified payments, but it still has no refunds, webhook retry queue, admin UI,
+  email verification or password reset. Rate limits are per process, and the session token is
+  kept in the app's local storage rather than the Keystore. Its ledger is a record of verified
+  Paymob transactions, **not a stored-value balance**: holding customer funds is a licensed
+  activity this project does not implement. Give the server a public HTTPS URL — Paymob cannot
+  reach localhost.
 - **Web NFC** works in Chromium on Android over HTTPS (or localhost). In the **APK**, tag
   reads go through the phone's native NFC adapter, so a real tag tap registers the payment
   on any NFC-capable device; on devices without NFC (or with NFC turned off) the app falls

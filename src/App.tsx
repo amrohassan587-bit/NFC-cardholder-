@@ -255,7 +255,8 @@ function WalletApp() {
           onSetAutoLockMinutes={wallet.setAutoLockMinutes}
           onSetTravelMode={wallet.setTravelMode}
           onSetPaymobBackendUrl={wallet.setPaymobBackendUrl}
-          onSetPaymobAppToken={wallet.setPaymobAppToken}
+          onSetPaymobSessionToken={wallet.setPaymobSessionToken}
+          onSetPaymobAccountEmail={wallet.setPaymobAccountEmail}
           onSetPaymobAmount={wallet.setPaymobAmount}
           onSetPaymobReference={wallet.setPaymobReference}
           onSetCurrency={wallet.setCurrency}

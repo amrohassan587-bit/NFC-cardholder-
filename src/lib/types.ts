@@ -107,8 +107,10 @@ export interface WalletState {
   travelMode: boolean
   /** https URL of the Paymob backend (the server/ folder). */
   paymobBackendUrl: string
-  /** Shared token the backend expects in the X-App-Token header. */
-  paymobAppToken: string
+  /** Bearer session returned by the backend when this device signed in. */
+  paymobSessionToken: string
+  /** Email of the signed-in wallet account, for display only. */
+  paymobAccountEmail: string
   /** Amount to charge, in EGP, kept as typed text. */
   paymobAmount: string
   /** Reference of the last payment started from this device. */

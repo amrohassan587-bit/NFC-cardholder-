@@ -26,6 +26,9 @@ import {
   normalizeBackendUrl,
   openCheckoutUrl,
   parseAmountEgp,
+  registerAccount,
+  signIn,
+  signOut,
   startPaymobCheckout,
 } from '../lib/paymob'
 import { parseStatement, type ImportedTransaction } from '../lib/statement'
@@ -48,7 +51,8 @@ interface Props {
   onSetAutoLockMinutes: (value: number) => void
   onSetTravelMode: (value: boolean) => void
   onSetPaymobBackendUrl: (value: string) => void
-  onSetPaymobAppToken: (value: string) => void
+  onSetPaymobSessionToken: (value: string) => void
+  onSetPaymobAccountEmail: (value: string) => void
   onSetPaymobAmount: (value: string) => void
   onSetPaymobReference: (value: string) => void
   onSetCurrency: (value: string) => void
@@ -81,7 +85,8 @@ export function SettingsScreen({
   onSetAutoLockMinutes,
   onSetTravelMode,
   onSetPaymobBackendUrl,
-  onSetPaymobAppToken,
+  onSetPaymobSessionToken,
+  onSetPaymobAccountEmail,
   onSetPaymobAmount,
   onSetPaymobReference,
   onSetCurrency,
@@ -106,6 +111,11 @@ export function SettingsScreen({
   const [showNfcDiag, setShowNfcDiag] = useState(false)
   const [hce, setHce] = useState<HceDemoStatus | null>(null)
   const [paymobStatus, setPaymobStatus] = useState<string | null>(null)
+  const [paymobEmail, setPaymobEmail] = useState(state.paymobAccountEmail)
+  const [paymobPassword, setPaymobPassword] = useState('')
+  const [paymobAuthBusy, setPaymobAuthBusy] = useState(false)
+  // The password is deliberately component state only: it is never written to
+  // the wallet state or local storage.
   const toast = useToast()
   useEffect(() => {
     let cancelled = false
@@ -125,8 +135,37 @@ export function SettingsScreen({
   }, [])
   const paymobSettings = {
     backendUrl: state.paymobBackendUrl,
-    appToken: state.paymobAppToken,
+    sessionToken: state.paymobSessionToken,
     amount: state.paymobAmount,
+  }
+  const submitPaymobAuth = async (mode: 'signin' | 'signup') => {
+    setPaymobAuthBusy(true)
+    try {
+      const result =
+        mode === 'signin'
+          ? await signIn(state.paymobBackendUrl, paymobEmail, paymobPassword)
+          : await registerAccount(state.paymobBackendUrl, paymobEmail, paymobPassword)
+      if (!result.ok || !result.token || !result.account) {
+        toast(result.error ?? (mode === 'signin' ? 'Could not sign in' : 'Could not create the account'))
+        return
+      }
+      onSetPaymobSessionToken(result.token)
+      onSetPaymobAccountEmail(result.account.email)
+      setPaymobEmail(result.account.email)
+      setPaymobPassword('')
+      toast(mode === 'signin' ? `Signed in as ${result.account.email}` : 'Account created')
+    } finally {
+      setPaymobAuthBusy(false)
+    }
+  }
+  const doPaymobSignOut = async () => {
+    await signOut(state.paymobBackendUrl, state.paymobSessionToken)
+    onSetPaymobSessionToken('')
+    onSetPaymobAccountEmail('')
+    onSetPaymobReference('')
+    setPaymobPassword('')
+    setPaymobStatus(null)
+    toast('Signed out')
   }
   const startCheckout = async () => {
     setPaymobStatus(null)
@@ -527,19 +566,76 @@ export function SettingsScreen({
               onChange={(e) => onSetPaymobBackendUrl(e.target.value)}
             />
             <p className="row-label" style={{ marginTop: 12 }}>
-              App token
+              Wallet account
             </p>
-            <p className="row-sub">The <code>APP_TOKEN</code> value configured on your server.</p>
-            <input
-              className="input"
-              type="password"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="Shared token from .env"
-              value={state.paymobAppToken}
-              onChange={(e) => onSetPaymobAppToken(e.target.value)}
-            />
+            {state.paymobSessionToken ? (
+              <>
+                <p className="row-sub">
+                  Signed in as <strong>{state.paymobAccountEmail || 'your account'}</strong>. Payments are
+                  recorded against this account on your server, and only its verified webhook can mark
+                  one paid.
+                </p>
+                <button className="pill-btn" type="button" onClick={doPaymobSignOut}>
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="row-sub">
+                  Sign in to the account on your server, or create one. The password is only sent to
+                  your server and is never saved on this device.
+                </p>
+                <input
+                  className="input"
+                  type="email"
+                  inputMode="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="you@example.com"
+                  value={paymobEmail}
+                  onChange={(e) => setPaymobEmail(e.target.value)}
+                />
+                <input
+                  className="input"
+                  type="password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="Password (10+ characters)"
+                  value={paymobPassword}
+                  onChange={(e) => setPaymobPassword(e.target.value)}
+                />
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    className="pill-btn"
+                    type="button"
+                    disabled={
+                      paymobAuthBusy ||
+                      !normalizeBackendUrl(state.paymobBackendUrl) ||
+                      !paymobEmail.trim() ||
+                      !paymobPassword
+                    }
+                    onClick={() => submitPaymobAuth('signin')}
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    className="pill-btn"
+                    type="button"
+                    disabled={
+                      paymobAuthBusy ||
+                      !normalizeBackendUrl(state.paymobBackendUrl) ||
+                      !paymobEmail.trim() ||
+                      paymobPassword.length < 10
+                    }
+                    onClick={() => submitPaymobAuth('signup')}
+                  >
+                    Create account
+                  </button>
+                </div>
+              </>
+            )}
             <p className="row-label" style={{ marginTop: 12 }}>
               Amount (EGP)
             </p>
@@ -572,7 +668,7 @@ export function SettingsScreen({
               type="button"
               disabled={
                 !normalizeBackendUrl(state.paymobBackendUrl) ||
-                !state.paymobAppToken.trim() ||
+                !state.paymobSessionToken.trim() ||
                 parseAmountEgp(state.paymobAmount) === null
               }
               onClick={startCheckout}

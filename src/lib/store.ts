@@ -241,7 +241,8 @@ function seed(): WalletState {
     autoLockMinutes: 0,
     travelMode: false,
     paymobBackendUrl: '',
-    paymobAppToken: '',
+    paymobSessionToken: '',
+    paymobAccountEmail: '',
     paymobAmount: '',
     paymobReference: '',
     lastActive: Date.now(),
@@ -268,7 +269,8 @@ function emptyWallet(): WalletState {
     autoLockMinutes: 0,
     travelMode: false,
     paymobBackendUrl: '',
-    paymobAppToken: '',
+    paymobSessionToken: '',
+    paymobAccountEmail: '',
     paymobAmount: '',
     paymobReference: '',
     lastActive: Date.now(),
@@ -299,7 +301,8 @@ function load(): WalletState {
       autoLockMinutes: parsed.autoLockMinutes ?? base.autoLockMinutes,
       travelMode: parsed.travelMode ?? base.travelMode,
       paymobBackendUrl: parsed.paymobBackendUrl ?? base.paymobBackendUrl,
-      paymobAppToken: parsed.paymobAppToken ?? base.paymobAppToken,
+      paymobSessionToken: parsed.paymobSessionToken ?? base.paymobSessionToken,
+      paymobAccountEmail: parsed.paymobAccountEmail ?? base.paymobAccountEmail,
       paymobAmount: parsed.paymobAmount ?? base.paymobAmount,
       paymobReference: parsed.paymobReference ?? base.paymobReference,
       lastActive: parsed.lastActive ?? base.lastActive,
@@ -346,7 +349,8 @@ export interface WalletApi {
   setAutoLockMinutes: (value: number) => void
   setTravelMode: (value: boolean) => void
   setPaymobBackendUrl: (value: string) => void
-  setPaymobAppToken: (value: string) => void
+  setPaymobSessionToken: (value: string) => void
+  setPaymobAccountEmail: (value: string) => void
   setPaymobAmount: (value: string) => void
   setPaymobReference: (value: string) => void
   setCurrency: (value: string) => void
@@ -745,8 +749,12 @@ export function useWallet(): WalletApi {
     setState((prev) => ({ ...prev, paymobBackendUrl: value }))
   }, [])
 
-  const setPaymobAppToken = useCallback((value: string) => {
-    setState((prev) => ({ ...prev, paymobAppToken: value }))
+  const setPaymobSessionToken = useCallback((value: string) => {
+    setState((prev) => ({ ...prev, paymobSessionToken: value }))
+  }, [])
+
+  const setPaymobAccountEmail = useCallback((value: string) => {
+    setState((prev) => ({ ...prev, paymobAccountEmail: value }))
   }, [])
 
   const setPaymobAmount = useCallback((value: string) => {
@@ -952,7 +960,8 @@ export function useWallet(): WalletApi {
     setAutoLockMinutes,
     setTravelMode,
     setPaymobBackendUrl,
-    setPaymobAppToken,
+    setPaymobSessionToken,
+    setPaymobAccountEmail,
     setPaymobAmount,
     setPaymobReference,
     setCurrency,

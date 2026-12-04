@@ -254,7 +254,10 @@ function WalletApp() {
           onSetPrivacyMode={wallet.setPrivacyMode}
           onSetAutoLockMinutes={wallet.setAutoLockMinutes}
           onSetTravelMode={wallet.setTravelMode}
-          onSetPaymobCheckoutUrl={wallet.setPaymobCheckoutUrl}
+          onSetPaymobBackendUrl={wallet.setPaymobBackendUrl}
+          onSetPaymobAppToken={wallet.setPaymobAppToken}
+          onSetPaymobAmount={wallet.setPaymobAmount}
+          onSetPaymobReference={wallet.setPaymobReference}
           onSetCurrency={wallet.setCurrency}
           vaultLocked={wallet.vaultLocked}
           vaultSealed={wallet.vaultSealed}

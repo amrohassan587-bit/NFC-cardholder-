@@ -105,8 +105,14 @@ export interface WalletState {
   privacyMode: boolean
   autoLockMinutes: number
   travelMode: boolean
-  /** Hosted checkout / payment link from the owner's Paymob dashboard. */
-  paymobCheckoutUrl: string
+  /** https URL of the Paymob backend (the server/ folder). */
+  paymobBackendUrl: string
+  /** Shared token the backend expects in the X-App-Token header. */
+  paymobAppToken: string
+  /** Amount to charge, in EGP, kept as typed text. */
+  paymobAmount: string
+  /** Reference of the last payment started from this device. */
+  paymobReference: string
   lastActive: number
   dismissedAlerts: string[]
   notifications: { id: string; title: string; body: string; level: 'info' | 'warning' | 'danger'; createdAt: number; read: boolean }[]

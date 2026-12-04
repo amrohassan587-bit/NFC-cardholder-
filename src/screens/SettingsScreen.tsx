@@ -21,7 +21,13 @@ import {
   type BackupManifest,
 } from '../lib/backup'
 import { requestNotificationPermission } from '../lib/notifications'
-import { normalizeCheckoutUrl, openPaymobCheckout } from '../lib/paymob'
+import {
+  fetchPaymobStatus,
+  normalizeBackendUrl,
+  openCheckoutUrl,
+  parseAmountEgp,
+  startPaymobCheckout,
+} from '../lib/paymob'
 import { parseStatement, type ImportedTransaction } from '../lib/statement'
 import type { WalletState } from '../lib/types'
 import type { Category } from '../lib/types'
@@ -41,7 +47,10 @@ interface Props {
   onSetPrivacyMode: (value: boolean) => void
   onSetAutoLockMinutes: (value: number) => void
   onSetTravelMode: (value: boolean) => void
-  onSetPaymobCheckoutUrl: (value: string) => void
+  onSetPaymobBackendUrl: (value: string) => void
+  onSetPaymobAppToken: (value: string) => void
+  onSetPaymobAmount: (value: string) => void
+  onSetPaymobReference: (value: string) => void
   onSetCurrency: (value: string) => void
   vaultLocked: boolean
   vaultSealed: boolean
@@ -71,7 +80,10 @@ export function SettingsScreen({
   onSetPrivacyMode,
   onSetAutoLockMinutes,
   onSetTravelMode,
-  onSetPaymobCheckoutUrl,
+  onSetPaymobBackendUrl,
+  onSetPaymobAppToken,
+  onSetPaymobAmount,
+  onSetPaymobReference,
   onSetCurrency,
   vaultLocked,
   vaultSealed,
@@ -93,6 +105,7 @@ export function SettingsScreen({
   const [confirmWipe, setConfirmWipe] = useState(false)
   const [showNfcDiag, setShowNfcDiag] = useState(false)
   const [hce, setHce] = useState<HceDemoStatus | null>(null)
+  const [paymobStatus, setPaymobStatus] = useState<string | null>(null)
   const toast = useToast()
   useEffect(() => {
     let cancelled = false
@@ -110,9 +123,42 @@ export function SettingsScreen({
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
-  const openCheckout = async () => {
-    const result = await openPaymobCheckout(state.paymobCheckoutUrl)
-    toast(result.ok ? 'Paymob checkout opened' : result.error ?? 'Could not open the Paymob checkout')
+  const paymobSettings = {
+    backendUrl: state.paymobBackendUrl,
+    appToken: state.paymobAppToken,
+    amount: state.paymobAmount,
+  }
+  const startCheckout = async () => {
+    setPaymobStatus(null)
+    const result = await startPaymobCheckout(paymobSettings)
+    if (!result.ok || !result.checkoutUrl || !result.reference) {
+      toast(result.error ?? 'Could not start the Paymob checkout')
+      return
+    }
+    onSetPaymobReference(result.reference)
+    const opened = await openCheckoutUrl(result.checkoutUrl)
+    toast(opened.ok ? 'Paymob checkout opened' : opened.error ?? 'Could not open the Paymob checkout')
+  }
+  const checkPayment = async () => {
+    const result = await fetchPaymobStatus(paymobSettings, state.paymobReference)
+    if (!result.ok || !result.status) {
+      toast(result.error ?? 'Could not read the payment status')
+      return
+    }
+    const label =
+      result.status === 'paid'
+        ? 'Paid'
+        : result.status === 'declined'
+          ? 'Declined'
+          : result.status === 'mismatch'
+            ? 'Amount mismatch'
+            : 'Waiting for Paymob'
+    const amount =
+      result.amountCents !== undefined
+        ? ` · ${(result.amountCents / 100).toFixed(2)} ${result.currency ?? 'EGP'}`
+        : ''
+    setPaymobStatus(`${label}${amount}`)
+    toast(`Payment: ${label.toLowerCase()}`)
   }
   const toggleHceDemo = async () => {
     if (!hce?.supported) return
@@ -464,10 +510,10 @@ export function SettingsScreen({
       <div className="panel">
         <div className="panel-row">
           <div style={{ width: '100%' }}>
-            <p className="row-label">Checkout link</p>
+            <p className="row-label">Backend URL</p>
             <p className="row-sub">
-              The hosted checkout or payment link from your Paymob dashboard. Only https links are
-              opened.
+              The server in this repo's <code>server/</code> folder, reachable over https. The
+              Secret Key stays there; this app only receives a checkout link and a status.
             </p>
             <input
               className="input"
@@ -476,28 +522,72 @@ export function SettingsScreen({
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="https://accept.paymob.com/…"
-              value={state.paymobCheckoutUrl}
-              onChange={(e) => onSetPaymobCheckoutUrl(e.target.value)}
+              placeholder="https://pay.example.com"
+              value={state.paymobBackendUrl}
+              onChange={(e) => onSetPaymobBackendUrl(e.target.value)}
+            />
+            <p className="row-label" style={{ marginTop: 12 }}>
+              App token
+            </p>
+            <p className="row-sub">The <code>APP_TOKEN</code> value configured on your server.</p>
+            <input
+              className="input"
+              type="password"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Shared token from .env"
+              value={state.paymobAppToken}
+              onChange={(e) => onSetPaymobAppToken(e.target.value)}
+            />
+            <p className="row-label" style={{ marginTop: 12 }}>
+              Amount (EGP)
+            </p>
+            <p className="row-sub">Charged in Egyptian pounds, with at most two decimals.</p>
+            <input
+              className="input"
+              inputMode="decimal"
+              placeholder="100.00"
+              value={state.paymobAmount}
+              onChange={(e) => onSetPaymobAmount(e.target.value)}
             />
           </div>
         </div>
         <div className="panel-row">
           <div>
-            <p className="row-label">Open checkout</p>
+            <p className="row-label">Checkout and status</p>
             <p className="row-sub">
-              Opens Paymob's page in the in-app browser. Paymob collects the card, so this app never
-              sees it, and the app cannot confirm the payment on its own — Paymob's dashboard does.
+              Asks your server to create a Paymob intention, then opens Paymob's hosted page. The
+              card is entered there, so this app never sees it; the status below is only what your
+              server's HMAC-verified webhook stored.
             </p>
+            {state.paymobReference ? (
+              <p className="row-sub">Reference: {state.paymobReference}</p>
+            ) : null}
+            {paymobStatus ? <p className="row-sub">Status: {paymobStatus}</p> : null}
           </div>
-          <button
-            className="pill-btn"
-            type="button"
-            disabled={!normalizeCheckoutUrl(state.paymobCheckoutUrl)}
-            onClick={openCheckout}
-          >
-            Open
-          </button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button
+              className="pill-btn"
+              type="button"
+              disabled={
+                !normalizeBackendUrl(state.paymobBackendUrl) ||
+                !state.paymobAppToken.trim() ||
+                parseAmountEgp(state.paymobAmount) === null
+              }
+              onClick={startCheckout}
+            >
+              Pay
+            </button>
+            <button
+              className="pill-btn"
+              type="button"
+              disabled={!state.paymobReference}
+              onClick={checkPayment}
+            >
+              Check
+            </button>
+          </div>
         </div>
       </div>
 

@@ -240,7 +240,10 @@ function seed(): WalletState {
     privacyMode: false,
     autoLockMinutes: 0,
     travelMode: false,
-    paymobCheckoutUrl: '',
+    paymobBackendUrl: '',
+    paymobAppToken: '',
+    paymobAmount: '',
+    paymobReference: '',
     lastActive: Date.now(),
     dismissedAlerts: [],
     notifications: [],
@@ -264,7 +267,10 @@ function emptyWallet(): WalletState {
     privacyMode: false,
     autoLockMinutes: 0,
     travelMode: false,
-    paymobCheckoutUrl: '',
+    paymobBackendUrl: '',
+    paymobAppToken: '',
+    paymobAmount: '',
+    paymobReference: '',
     lastActive: Date.now(),
     dismissedAlerts: [],
     notifications: [],
@@ -292,7 +298,10 @@ function load(): WalletState {
       appLock: parsed.appLock ?? base.appLock,
       autoLockMinutes: parsed.autoLockMinutes ?? base.autoLockMinutes,
       travelMode: parsed.travelMode ?? base.travelMode,
-      paymobCheckoutUrl: parsed.paymobCheckoutUrl ?? base.paymobCheckoutUrl,
+      paymobBackendUrl: parsed.paymobBackendUrl ?? base.paymobBackendUrl,
+      paymobAppToken: parsed.paymobAppToken ?? base.paymobAppToken,
+      paymobAmount: parsed.paymobAmount ?? base.paymobAmount,
+      paymobReference: parsed.paymobReference ?? base.paymobReference,
       lastActive: parsed.lastActive ?? base.lastActive,
       dismissedAlerts: parsed.dismissedAlerts ?? base.dismissedAlerts,
       notifications: parsed.notifications ?? base.notifications,
@@ -336,7 +345,10 @@ export interface WalletApi {
   setPrivacyMode: (value: boolean) => void
   setAutoLockMinutes: (value: number) => void
   setTravelMode: (value: boolean) => void
-  setPaymobCheckoutUrl: (value: string) => void
+  setPaymobBackendUrl: (value: string) => void
+  setPaymobAppToken: (value: string) => void
+  setPaymobAmount: (value: string) => void
+  setPaymobReference: (value: string) => void
   setCurrency: (value: string) => void
   addNotification: (n: { title: string; body: string; level?: 'info' | 'warning' | 'danger' }) => void
   markNotificationRead: (id: string) => void
@@ -729,8 +741,20 @@ export function useWallet(): WalletApi {
     setState((prev) => ({ ...prev, travelMode: value }))
   }, [])
 
-  const setPaymobCheckoutUrl = useCallback((value: string) => {
-    setState((prev) => ({ ...prev, paymobCheckoutUrl: value }))
+  const setPaymobBackendUrl = useCallback((value: string) => {
+    setState((prev) => ({ ...prev, paymobBackendUrl: value }))
+  }, [])
+
+  const setPaymobAppToken = useCallback((value: string) => {
+    setState((prev) => ({ ...prev, paymobAppToken: value }))
+  }, [])
+
+  const setPaymobAmount = useCallback((value: string) => {
+    setState((prev) => ({ ...prev, paymobAmount: value }))
+  }, [])
+
+  const setPaymobReference = useCallback((value: string) => {
+    setState((prev) => ({ ...prev, paymobReference: value }))
   }, [])
 
   const setCurrency = useCallback((value: string) => {
@@ -927,7 +951,10 @@ export function useWallet(): WalletApi {
     setPrivacyMode,
     setAutoLockMinutes,
     setTravelMode,
-    setPaymobCheckoutUrl,
+    setPaymobBackendUrl,
+    setPaymobAppToken,
+    setPaymobAmount,
+    setPaymobReference,
     setCurrency,
     addNotification,
     markNotificationRead,

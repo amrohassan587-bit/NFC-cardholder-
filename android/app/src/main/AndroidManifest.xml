@@ -25,6 +25,24 @@
 
         </activity>
 
+        <!-- Educational card emulation (HCE) demo: one custom, non-payment AID.
+             The service only answers while the demo is switched on in Settings
+             and the app is in the foreground. -->
+        <service
+            android:name=".HceDemoService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NFC_SERVICE">
+
+            <intent-filter>
+                <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.nfc.cardemulation.host_apdu_service"
+                android:resource="@xml/apduservice" />
+
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

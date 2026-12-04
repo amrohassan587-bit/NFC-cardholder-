@@ -1,6 +1,14 @@
 import { useState, useEffect, useMemo } from 'react'
 import { initials } from '../lib/ui'
 import { getNfcState, openNfcSettings, type NfcState } from '../lib/nfc'
+import {
+  getHceDemoStatus,
+  setHceDemoEnabled,
+  HCE_DEMO_AID,
+  HCE_DEMO_REPLY,
+  HCE_DEMO_SELECT,
+  type HceDemoStatus,
+} from '../lib/hceDemo'
 import { currencyInfo, searchCurrencies } from '../lib/currencies'
 import {
   BackupError,
@@ -81,7 +89,30 @@ export function SettingsScreen({
   const [confirmReset, setConfirmReset] = useState(false)
   const [confirmWipe, setConfirmWipe] = useState(false)
   const [showNfcDiag, setShowNfcDiag] = useState(false)
+  const [hce, setHce] = useState<HceDemoStatus | null>(null)
   const toast = useToast()
+  useEffect(() => {
+    let cancelled = false
+    const refresh = () => {
+      getHceDemoStatus().then((value) => {
+        if (!cancelled) setHce(value)
+      })
+    }
+    refresh()
+    // The native side turns emulation off in the background and restores it on
+    // return, so re-read the real state when the app becomes visible again.
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
+  const toggleHceDemo = async () => {
+    if (!hce?.supported) return
+    const next = await setHceDemoEnabled(!hce.enabled)
+    setHce(next)
+    toast(next.enabled ? 'Card emulation demo on' : 'Card emulation demo off')
+  }
   const [nfcState, setNfcState] = useState<NfcState | 'checking'>('checking')
   useEffect(() => {
     let cancelled = false
@@ -420,6 +451,77 @@ export function SettingsScreen({
             Open
           </button>
         </div>
+      </div>
+
+      <h2 className="panel-title">Card emulation demo</h2>
+      <div className="panel">
+        <div className="panel-row">
+          <div className="row-lead">
+            <NfcIcon size={20} />
+            <div>
+              <p className="row-label">Emulate a demo card (HCE)</p>
+              <p className="row-sub">
+                Let another phone or a reader app read a demo card from this app. It is not a
+                bank card: no card number, no cryptogram, and it cannot pay at a terminal.
+                Emulation stops as soon as the app leaves the foreground.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hce?.enabled ?? false}
+            aria-label="Emulate a demo card"
+            className={`switch${hce?.enabled ? ' on' : ''}`}
+            onClick={toggleHceDemo}
+          >
+            <span className="knob" />
+          </button>
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Custom app ID (AID)</p>
+            <p className="row-sub input-mono">{HCE_DEMO_AID}</p>
+          </div>
+          <button
+            className="pill-btn"
+            type="button"
+            onClick={() => {
+              void navigator.clipboard?.writeText(HCE_DEMO_AID)
+              toast('AID copied')
+            }}
+          >
+            Copy
+          </button>
+        </div>
+        {hce && !hce.supported && (
+          <div className="panel-row">
+            <div>
+              <p className="row-label">Not available here</p>
+              <p className="row-sub">
+                Emulating a card needs the Android app on a phone with NFC card emulation.
+              </p>
+            </div>
+          </div>
+        )}
+        {hce?.enabled && (
+          <>
+            <div className="panel-row">
+              <div>
+                <p className="row-label">Send this SELECT</p>
+                <p className="row-sub input-mono">{HCE_DEMO_SELECT}</p>
+              </div>
+            </div>
+            <div className="panel-row">
+              <div>
+                <p className="row-label">Expected reply</p>
+                <p className="row-sub">
+                  “{HCE_DEMO_REPLY}” followed by 9000 (success); any other AID gets 6A82.
+                </p>
+              </div>
+            </div>
+          </>
+        )}
       </div>
 
       <h2 className="panel-title">Notifications</h2>

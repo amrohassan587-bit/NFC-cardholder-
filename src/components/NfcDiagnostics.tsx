@@ -146,7 +146,6 @@ export function NfcDiagnostics({ onClose }: { onClose: () => void }) {
       `Last UID: ${diag.lastUid ?? 'none'}`,
       `Last seen: ${diag.lastSeenAt ? new Date(diag.lastSeenAt).toISOString() : 'never'}`,
       `Tags seen: ${diag.tagCount}`,
-      `Source: ${diag.lastSource ?? 'none'}`,
       `Last error: ${diag.lastError ?? 'none'}`,
     ].join('\n')
     try {
@@ -170,14 +169,6 @@ export function NfcDiagnostics({ onClose }: { onClose: () => void }) {
                 <span className={`diag-val ${row.tone}`}>{row.value}</span>
               </div>
             ))}
-            {diag.lastSource && (
-              <div className="diag-row">
-                <span className="diag-key">Last tag source</span>
-                <span className="diag-val">
-                  {diag.lastSource === 'intent' ? 'NFC intent (cold start)' : 'Reader mode'}
-                </span>
-              </div>
-            )}
             {diag.lastError && (
               <div className="diag-row">
                 <span className="diag-key">Last error</span>

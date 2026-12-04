@@ -50,7 +50,6 @@ public class NfcPlugin extends Plugin {
     private long lastSeenAt;
     private int tagCount;
     private String lastError;
-    private String lastEventSource;
 
     private final NfcAdapter.ReaderCallback readerCallback = new NfcAdapter.ReaderCallback() {
         @Override
@@ -60,9 +59,9 @@ public class NfcPlugin extends Plugin {
             final NdefMessage[] payload = readNdef(tag);
             Activity activity = getActivity();
             if (activity != null) {
-                activity.runOnUiThread(() -> emitTag(tag, payload, "reader"));
+                activity.runOnUiThread(() -> emitTag(tag, payload));
             } else {
-                emitTag(tag, payload, "reader");
+                emitTag(tag, payload);
             }
         }
     };
@@ -140,7 +139,6 @@ public class NfcPlugin extends Plugin {
         ret.put("lastSeenAt", lastSeenAt);
         ret.put("tagCount", tagCount);
         ret.put("lastError", lastError == null ? "" : lastError);
-        ret.put("lastSource", lastEventSource == null ? "" : lastEventSource);
         Log.d(TAG, "getDiagnostics -> adapter=" + adapter + " enabled=" + (adapter && nfcAdapter.isEnabled())
                 + " reading=" + readerActive + " uid=" + (lastUid == null ? "<none>" : lastUid)
                 + " count=" + tagCount);
@@ -270,36 +268,8 @@ public class NfcPlugin extends Plugin {
         super.handleOnDestroy();
     }
 
-    /** Cold start from an NFC intent (tag presented while the app was closed). */
-    @Override
-    public void handleOnNewIntent(Intent intent) {
-        super.handleOnNewIntent(intent);
-        if (intent == null) return;
-        String action = intent.getAction();
-        if (!NfcAdapter.ACTION_NDEF_DISCOVERED.equals(action)
-                && !NfcAdapter.ACTION_TECH_DISCOVERED.equals(action)
-                && !NfcAdapter.ACTION_TAG_DISCOVERED.equals(action)) {
-            return;
-        }
-        Tag tag = intent.getParcelableExtra(NfcAdapter.EXTRA_TAG);
-        NdefMessage[] messages = null;
-        try {
-            android.os.Parcelable[] raw = intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES);
-            if (raw != null) {
-                messages = new NdefMessage[raw.length];
-                for (int i = 0; i < raw.length; i += 1) {
-                    messages[i] = (NdefMessage) raw[i];
-                }
-            }
-        } catch (Exception ignored) {
-            /* ignore malformed payloads */
-        }
-        Log.d(TAG, "handleOnNewIntent: action=" + action);
-        emitTag(tag, messages, "intent");
-    }
-
     /** Sends a discovered tag to the JS listeners as an `nfcTag` event. */
-    private void emitTag(Tag tag, NdefMessage[] messages, String source) {
+    private void emitTag(Tag tag, NdefMessage[] messages) {
         JSObject data = new JSObject();
         JSObject tagInfo = new JSObject();
         if (tag != null) {
@@ -320,7 +290,6 @@ public class NfcPlugin extends Plugin {
         data.put("tagInfo", tagInfo);
         lastSeenAt = System.currentTimeMillis();
         tagCount += 1;
-        lastEventSource = source;
 
         JSONArray outMessages = new JSONArray();
         try {

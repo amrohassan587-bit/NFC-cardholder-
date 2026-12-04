@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    One custom, non-payment AID, in the "other" category. Payment AIDs (PPSE,
+    Visa, Mastercard, ...) are intentionally absent: this is a closed, in-app
+    demo of card emulation, not a payment application.
+-->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/hce_demo_description"
+    android:requireDeviceUnlock="true">
+
+    <aid-group
+        android:description="@string/hce_demo_description"
+        android:category="other">
+
+        <aid-filter android:name="F0010203040506" />
+
+    </aid-group>
+
+</host-apdu-service>

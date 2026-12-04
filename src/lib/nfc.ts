@@ -22,8 +22,6 @@ export interface NfcDiagnostics {
   tagCount: number
   /** Last failure the native layer hit (reader mode, settings, etc.). */
   lastError: string | null
-  /** Where the last tag came from: `reader` or a cold-start `intent`. */
-  lastSource: string | null
 }
 
 interface NativeDiagnostics {
@@ -34,7 +32,6 @@ interface NativeDiagnostics {
   lastSeenAt?: number
   tagCount?: number
   lastError?: string
-  lastSource?: string
 }
 
 interface NativeNfcPlugin {
@@ -579,7 +576,6 @@ export async function getNfcDiagnostics(): Promise<NfcDiagnostics> {
         lastSeenAt: res.lastSeenAt ? Number(res.lastSeenAt) : null,
         tagCount: Number(res.tagCount ?? 0),
         lastError: res.lastError ? String(res.lastError) : null,
-        lastSource: res.lastSource ? String(res.lastSource) : null,
       }
     } catch (error) {
       return {
@@ -591,7 +587,6 @@ export async function getNfcDiagnostics(): Promise<NfcDiagnostics> {
         lastSeenAt: null,
         tagCount: 0,
         lastError: messageOf(error) || 'NFC bridge did not answer',
-        lastSource: null,
       }
     }
   }
@@ -605,7 +600,6 @@ export async function getNfcDiagnostics(): Promise<NfcDiagnostics> {
     lastSeenAt: webSeenAt,
     tagCount: webCount,
     lastError: null,
-    lastSource: null,
   }
 }
 

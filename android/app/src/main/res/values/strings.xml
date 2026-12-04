@@ -4,4 +4,5 @@
     <string name="title_activity_main">NFC Cardholder</string>
     <string name="package_name">com.nfccardholder.app</string>
     <string name="custom_url_scheme">com.nfccardholder.app</string>
+    <string name="hce_demo_description">NFC Cardholder card emulation demo (not a payment card)</string>
 </resources>

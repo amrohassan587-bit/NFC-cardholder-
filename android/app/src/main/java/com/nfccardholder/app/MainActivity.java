@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(CardReaderPlugin.class);
         registerPlugin(BackupPlugin.class);
         registerPlugin(NotificationPlugin.class);
+        registerPlugin(HceDemoPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -254,6 +254,7 @@ function WalletApp() {
           onSetPrivacyMode={wallet.setPrivacyMode}
           onSetAutoLockMinutes={wallet.setAutoLockMinutes}
           onSetTravelMode={wallet.setTravelMode}
+          onSetPaymobCheckoutUrl={wallet.setPaymobCheckoutUrl}
           onSetCurrency={wallet.setCurrency}
           vaultLocked={wallet.vaultLocked}
           vaultSealed={wallet.vaultSealed}

@@ -1,7 +1,7 @@
 {
   "name": "ncf-cardholder",
   "private": true,
-  "version": "1.13.13",
+  "version": "1.13.14",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
   "dependencies": {
     "@capacitor/android": "^6.2.4",
     "@capacitor/app": "^6.0.3",
+    "@capacitor/browser": "^6.0.6",
     "@capacitor/cli": "^6.2.4",
     "@capacitor/core": "^6.2.4",
     "@capacitor/status-bar": "^6.0.3",

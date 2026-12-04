@@ -21,6 +21,7 @@ import {
   type BackupManifest,
 } from '../lib/backup'
 import { requestNotificationPermission } from '../lib/notifications'
+import { normalizeCheckoutUrl, openPaymobCheckout } from '../lib/paymob'
 import { parseStatement, type ImportedTransaction } from '../lib/statement'
 import type { WalletState } from '../lib/types'
 import type { Category } from '../lib/types'
@@ -40,6 +41,7 @@ interface Props {
   onSetPrivacyMode: (value: boolean) => void
   onSetAutoLockMinutes: (value: number) => void
   onSetTravelMode: (value: boolean) => void
+  onSetPaymobCheckoutUrl: (value: string) => void
   onSetCurrency: (value: string) => void
   vaultLocked: boolean
   vaultSealed: boolean
@@ -69,6 +71,7 @@ export function SettingsScreen({
   onSetPrivacyMode,
   onSetAutoLockMinutes,
   onSetTravelMode,
+  onSetPaymobCheckoutUrl,
   onSetCurrency,
   vaultLocked,
   vaultSealed,
@@ -107,6 +110,10 @@ export function SettingsScreen({
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
+  const openCheckout = async () => {
+    const result = await openPaymobCheckout(state.paymobCheckoutUrl)
+    toast(result.ok ? 'Paymob checkout opened' : result.error ?? 'Could not open the Paymob checkout')
+  }
   const toggleHceDemo = async () => {
     if (!hce?.supported) return
     const next = await setHceDemoEnabled(!hce.enabled)
@@ -448,6 +455,47 @@ export function SettingsScreen({
             <p className="row-sub">Check the chip, the switch, reader mode and the last tag UID.</p>
           </div>
           <button className="pill-btn" type="button" onClick={() => setShowNfcDiag(true)}>
+            Open
+          </button>
+        </div>
+      </div>
+
+      <h2 className="panel-title">Paymob checkout</h2>
+      <div className="panel">
+        <div className="panel-row">
+          <div style={{ width: '100%' }}>
+            <p className="row-label">Checkout link</p>
+            <p className="row-sub">
+              The hosted checkout or payment link from your Paymob dashboard. Only https links are
+              opened.
+            </p>
+            <input
+              className="input"
+              type="url"
+              inputMode="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="https://accept.paymob.com/…"
+              value={state.paymobCheckoutUrl}
+              onChange={(e) => onSetPaymobCheckoutUrl(e.target.value)}
+            />
+          </div>
+        </div>
+        <div className="panel-row">
+          <div>
+            <p className="row-label">Open checkout</p>
+            <p className="row-sub">
+              Opens Paymob's page in the in-app browser. Paymob collects the card, so this app never
+              sees it, and the app cannot confirm the payment on its own — Paymob's dashboard does.
+            </p>
+          </div>
+          <button
+            className="pill-btn"
+            type="button"
+            disabled={!normalizeCheckoutUrl(state.paymobCheckoutUrl)}
+            onClick={openCheckout}
+          >
             Open
           </button>
         </div>

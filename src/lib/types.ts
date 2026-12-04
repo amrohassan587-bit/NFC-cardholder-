@@ -105,6 +105,8 @@ export interface WalletState {
   privacyMode: boolean
   autoLockMinutes: number
   travelMode: boolean
+  /** Hosted checkout / payment link from the owner's Paymob dashboard. */
+  paymobCheckoutUrl: string
   lastActive: number
   dismissedAlerts: string[]
   notifications: { id: string; title: string; body: string; level: 'info' | 'warning' | 'danger'; createdAt: number; read: boolean }[]

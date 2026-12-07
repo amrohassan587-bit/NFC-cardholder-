@@ -1,21 +1,30 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# R8 keep rules for the release build.
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Capacitor discovers plugins through annotations and instantiates the native
+# plugin classes by name, so the framework, the app's plugins and any annotated
+# plugin class must survive shrinking.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+-keep class com.getcapacitor.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keepclassmembers class * {
+    @com.getcapacitor.PluginMethod public <methods>;
+}
+-keepclassmembers class * extends com.getcapacitor.Plugin {
+    public <init>(...);
+}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Custom native plugins (NFC, biometrics, vault, camera scan, backup, HCE demo).
+-keep class com.nfccardholder.app.** { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Card parsing library and the smart-card APDU models it reflects over.
+-keep class com.github.devnied.emvnfccard.** { *; }
+-dontwarn com.github.devnied.emvnfccard.**
+
+# ML Kit text recognition is loaded by the Play Services provider.
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text_common.** { *; }
+-dontwarn com.google.mlkit.**
+
+# Optional logging backends referenced by the card library.
+-dontwarn org.slf4j.**
+-dontwarn org.apache.commons.**

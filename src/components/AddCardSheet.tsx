@@ -440,7 +440,7 @@ export function AddCardSheet({ owner, defaultCurrency, onClose, onSave }: AddCar
               className="input input-mono"
               inputMode="numeric"
               autoComplete="cc-exp"
-              placeholder="MM/YY or MM/YYYY"
+              placeholder="MM/YY"
               value={expiry}
               onChange={(event) => setExpiry(formatExpiryInput(event.target.value))}
               aria-invalid={Boolean(errors.expiry)}
@@ -456,7 +456,7 @@ export function AddCardSheet({ owner, defaultCurrency, onClose, onSave }: AddCar
               className="input input-mono"
               inputMode="numeric"
               autoComplete="cc-csc"
-              placeholder="123 (optional)"
+              placeholder="123"
               value={cvv}
               onChange={(event) => setCvv(digitsOnly(event.target.value).slice(0, 4))}
               aria-invalid={Boolean(errors.cvv)}
@@ -471,7 +471,7 @@ export function AddCardSheet({ owner, defaultCurrency, onClose, onSave }: AddCar
               id="card-due"
               className="input input-mono"
               inputMode="numeric"
-              placeholder="e.g. 15"
+              placeholder="15"
               value={dueDay}
               onChange={(event) => setDueDay(digitsOnly(event.target.value).slice(0, 2))}
               aria-invalid={Boolean(errors.dueDay)}

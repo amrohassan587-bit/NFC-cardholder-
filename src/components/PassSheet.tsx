@@ -56,7 +56,14 @@ export function PassSheet({ pass, onClose, onRemove }: Props) {
       if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    // Lock the wallet behind the pass, the way the other sheets do. Without
+    // this the page keeps its scrollbar and the sheet is 15px off-centre.
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = previous
+    }
   }, [onClose])
 
   const copy = async () => {

@@ -1,33 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Monochrome layer for Android 13+ themed icons. The system tints this
-     single-colour silhouette, so it deliberately draws no gradients. -->
+<!-- Monochrome layer for Android 13+ themed icons. The system uses this
+     drawable's alpha as the mask and applies its own tint, so it must be a
+     single opaque colour. The chip and the account-number dots are holes in
+     the card silhouette: they are subpaths of the card path combined with
+     android:fillType="evenOdd", because a separately filled path cannot punch
+     a cut-out (a #00000000 fill simply draws nothing).
+
+     Everything stays inside the 66dp adaptive-icon safe circle centred at
+     (54,54), so the launcher mask never eats part of the glyph. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Card body -->
+    <!-- Card body with chip and dot cut-outs -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M36,42 h36 a5,5 0 0 1 5,5 v20 a5,5 0 0 1 -5,5 h-36 a5,5 0 0 1 -5,-5 v-20 a5,5 0 0 1 5,-5 z" />
-
-    <!-- Chip cut-out -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M40,49 h7 a1.6,1.6 0 0 1 1.6,1.6 v6.8 a1.6,1.6 0 0 1 -1.6,1.6 h-7 a1.6,1.6 0 0 1 -1.6,-1.6 v-6.8 a1.6,1.6 0 0 1 1.6,-1.6 z" />
-
-    <!-- Contactless arcs -->
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:pathData="M69,35 a9,9 0 0 1 0,18" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="3.2"
-        android:strokeLineCap="round"
-        android:pathData="M75,29 a17,17 0 0 1 0,30" />
+        android:fillType="evenOdd"
+        android:pathData="M36,42 h36 a6,6 0 0 1 6,6 v18 a6,6 0 0 1 -6,6 h-36 a6,6 0 0 1 -6,-6 v-18 a6,6 0 0 1 6,-6 z
+                          M36.5,48.5 h10.5 a1.5,1.5 0 0 1 1.5,1.5 v9 a1.5,1.5 0 0 1 -1.5,1.5 h-10.5 a1.5,1.5 0 0 1 -1.5,-1.5 v-9 a1.5,1.5 0 0 1 1.5,-1.5 z
+                          M38,65.5 a1.4,1.4 0 1 0 2.8,0 a1.4,1.4 0 1 0 -2.8,0 z
+                          M44,65.5 a1.4,1.4 0 1 0 2.8,0 a1.4,1.4 0 1 0 -2.8,0 z
+                          M50,65.5 a1.4,1.4 0 1 0 2.8,0 a1.4,1.4 0 1 0 -2.8,0 z
+                          M58,65.5 a1.4,1.4 0 1 0 2.8,0 a1.4,1.4 0 1 0 -2.8,0 z
+                          M64,65.5 a1.4,1.4 0 1 0 2.8,0 a1.4,1.4 0 1 0 -2.8,0 z
+                          M70,65.5 a1.4,1.4 0 1 0 2.8,0 a1.4,1.4 0 1 0 -2.8,0 z" />
 </vector>

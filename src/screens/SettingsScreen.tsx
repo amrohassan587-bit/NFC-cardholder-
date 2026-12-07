@@ -38,6 +38,7 @@ import { LockIcon, MoonIcon, NfcIcon, PlusIcon, SunIcon } from '../components/Ic
 import { useToast } from '../components/Toast'
 import { NfcDiagnostics } from '../components/NfcDiagnostics'
 import { BackupSheet } from '../components/BackupSheet'
+import { Toggle } from '../components/ui/Toggle'
 
 interface Props {
   state: WalletState
@@ -347,7 +348,7 @@ export function SettingsScreen({
             </button>
           </div>
         </div>
-        <div className="panel-row">
+        <div className="panel-row panel-row-stack">
           <div>
             <p className="row-label">Currency</p>
             <p className="row-sub">Any currency in the world — search by code or name.</p>
@@ -387,16 +388,11 @@ export function SettingsScreen({
               <p className="row-sub">Require a fingerprint, face or device PIN before every tap payment.</p>
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={state.requireUnlock}
-            aria-label="Ask before paying"
-            className={`switch${state.requireUnlock ? ' on' : ''}`}
-            onClick={() => onRequireUnlock(!state.requireUnlock)}
-          >
-            <span className="knob" />
-          </button>
+          <Toggle
+            checked={state.requireUnlock}
+            onChange={onRequireUnlock}
+            label="Ask before paying"
+          />
         </div>
         <div className="panel-row">
           <div className="row-lead">
@@ -406,16 +402,7 @@ export function SettingsScreen({
               <p className="row-sub">Require a fingerprint, face or device PIN to open the app or return to it.</p>
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={state.appLock}
-            aria-label="App lock"
-            className={`switch${state.appLock ? ' on' : ''}`}
-            onClick={() => onSetAppLock(!state.appLock)}
-          >
-            <span className="knob" />
-          </button>
+          <Toggle checked={state.appLock} onChange={onSetAppLock} label="App lock" />
         </div>
         <div className="panel-row">
           <div className="row-lead">
@@ -458,16 +445,11 @@ export function SettingsScreen({
               <p className="row-sub">Mask amounts and balances on screen.</p>
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={state.privacyMode}
-            aria-label="Privacy mode"
-            className={`switch${state.privacyMode ? ' on' : ''}`}
-            onClick={() => onSetPrivacyMode(!state.privacyMode)}
-          >
-            <span className="knob" />
-          </button>
+          <Toggle
+            checked={state.privacyMode}
+            onChange={onSetPrivacyMode}
+            label="Privacy mode"
+          />
         </div>
         <div className="panel-row">
           <div>
@@ -491,16 +473,7 @@ export function SettingsScreen({
             <p className="row-label">Travel mode</p>
             <p className="row-sub">Prioritise your travel card and show foreign-friendly UI.</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={state.travelMode}
-            aria-label="Travel mode"
-            className={`switch${state.travelMode ? ' on' : ''}`}
-            onClick={() => onSetTravelMode(!state.travelMode)}
-          >
-            <span className="knob" />
-          </button>
+          <Toggle checked={state.travelMode} onChange={onSetTravelMode} label="Travel mode" />
         </div>
         <div className="panel-row">
           <div className="row-lead">
@@ -548,7 +521,7 @@ export function SettingsScreen({
       <h2 className="panel-title">Paymob checkout</h2>
       <div className="panel">
         <div className="panel-row">
-          <div style={{ width: '100%' }}>
+          <div className="row-full">
             <p className="row-label">Backend URL</p>
             <p className="row-sub">
               The server in this repo's <code>server/</code> folder, reachable over https. The
@@ -565,7 +538,7 @@ export function SettingsScreen({
               value={state.paymobBackendUrl}
               onChange={(e) => onSetPaymobBackendUrl(e.target.value)}
             />
-            <p className="row-label" style={{ marginTop: 12 }}>
+            <p className="row-label row-label-gap">
               Wallet account
             </p>
             {state.paymobSessionToken ? (
@@ -585,10 +558,18 @@ export function SettingsScreen({
                   Sign in to the account on your server, or create one. The password is only sent to
                   your server and is never saved on this device.
                 </p>
+                <form
+                  className="form"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void submitPaymobAuth('signin')
+                  }}
+                >
                 <input
                   className="input"
                   type="email"
                   inputMode="email"
+                  autoComplete="email"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
@@ -599,6 +580,7 @@ export function SettingsScreen({
                 <input
                   className="input"
                   type="password"
+                  autoComplete="current-password"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
@@ -606,17 +588,16 @@ export function SettingsScreen({
                   value={paymobPassword}
                   onChange={(e) => setPaymobPassword(e.target.value)}
                 />
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div className="btn-row">
                   <button
                     className="pill-btn"
-                    type="button"
+                    type="submit"
                     disabled={
                       paymobAuthBusy ||
                       !normalizeBackendUrl(state.paymobBackendUrl) ||
                       !paymobEmail.trim() ||
                       !paymobPassword
                     }
-                    onClick={() => submitPaymobAuth('signin')}
                   >
                     Sign in
                   </button>
@@ -634,9 +615,10 @@ export function SettingsScreen({
                     Create account
                   </button>
                 </div>
+                </form>
               </>
             )}
-            <p className="row-label" style={{ marginTop: 12 }}>
+            <p className="row-label row-label-gap">
               Amount (EGP)
             </p>
             <p className="row-sub">Charged in Egyptian pounds, with at most two decimals.</p>
@@ -662,7 +644,7 @@ export function SettingsScreen({
             ) : null}
             {paymobStatus ? <p className="row-sub">Status: {paymobStatus}</p> : null}
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div className="btn-row">
             <button
               className="pill-btn"
               type="button"
@@ -701,16 +683,11 @@ export function SettingsScreen({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={hce?.enabled ?? false}
-            aria-label="Emulate a demo card"
-            className={`switch${hce?.enabled ? ' on' : ''}`}
-            onClick={toggleHceDemo}
-          >
-            <span className="knob" />
-          </button>
+          <Toggle
+            checked={hce?.enabled ?? false}
+            onChange={toggleHceDemo}
+            label="Emulate a demo card"
+          />
         </div>
         <div className="panel-row">
           <div>
@@ -786,7 +763,7 @@ export function SettingsScreen({
           </button>
         </div>
         {state.notifications.slice(0, 8).map((n) => (
-          <div className="panel-row" key={n.id} onClick={() => onMarkNotificationRead(n.id)} style={{ cursor: 'pointer' }}>
+          <div className="panel-row tap-row" key={n.id} onClick={() => onMarkNotificationRead(n.id)}>
             <div>
               <p className="row-label">{n.title}</p>
               <p className="row-sub">{n.body}</p>
@@ -821,12 +798,12 @@ export function SettingsScreen({
             }}
           />
         </div>
-        <div className="panel-row">
+        <div className="panel-row panel-row-stack">
           <div>
             <p className="row-label">Category budget</p>
             <p className="row-sub">Set a per-category cap.</p>
           </div>
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div className="budget-controls">
             <select className="input" value={catBudgetCat} onChange={(e) => setCatBudgetCat(e.target.value as Category)}>
               {(['groceries', 'transport', 'cafe', 'shopping', 'fuel', 'digital', 'other'] as Category[]).map((c) => (
                 <option key={c} value={c}>{c}</option>
@@ -927,7 +904,7 @@ export function SettingsScreen({
               your default card.
             </p>
           </div>
-          <label className="pill-btn" style={{ cursor: 'pointer' }}>
+          <label className="pill-btn">
             Import
             <input
               type="file"

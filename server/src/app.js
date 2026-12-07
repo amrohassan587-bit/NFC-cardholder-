@@ -1,6 +1,5 @@
 const crypto = require('crypto')
 const express = require('express')
-const cors = require('cors')
 const { createIntention, PaymobError } = require('./intention')
 const { verifyTransactionHmac } = require('./hmac')
 const auth = require('./auth')
@@ -28,20 +27,40 @@ function asyncRoute(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next)
 }
 
+/**
+ * The browser enforces CORS, so a request from the same host the app is served
+ * from needs no allow-list entry: that is how the app and this API are deployed
+ * when they share an origin (and how the Vite dev proxy reaches it). Separate
+ * origins, such as the Capacitor shell, still have to be listed.
+ */
+function corsMiddleware(config) {
+  return (req, res, next) => {
+    const origin = req.get('Origin')
+    if (!origin) return next()
+    let sameHost = false
+    try {
+      sameHost = new URL(origin).host === req.get('host')
+    } catch {
+      sameHost = false
+    }
+    if (!sameHost && !config.allowedOrigins.includes(origin)) {
+      return res.status(403).json({ error: 'Origin not allowed' })
+    }
+    res.set('Access-Control-Allow-Origin', origin)
+    res.set('Vary', 'Origin')
+    res.set('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS')
+    res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization')
+    res.set('Access-Control-Max-Age', '600')
+    if (req.method === 'OPTIONS') return res.status(204).end()
+    return next()
+  }
+}
+
 function createApp({ config, pool, fetchImpl = fetch, logger = console }) {
   const app = express()
   const limiter = new RateLimiter()
   app.disable('x-powered-by')
-  app.use(
-    cors({
-      origin: (origin, callback) => {
-        if (!origin || config.allowedOrigins.includes(origin)) return callback(null, true)
-        return callback(new Error('Origin not allowed'))
-      },
-      methods: ['GET', 'POST', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization'],
-    }),
-  )
+  app.use(corsMiddleware(config))
   app.use(express.json({ limit: '32kb' }))
 
   const pruneTimer = setInterval(() => limiter.prune(), 60_000)
@@ -292,9 +311,6 @@ function createApp({ config, pool, fetchImpl = fetch, logger = console }) {
   app.use((err, _req, res, _next) => {
     if (err && err.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'Invalid JSON' })
-    }
-    if (err && err.message === 'Origin not allowed') {
-      return res.status(403).json({ error: 'Origin not allowed' })
     }
     logger.error('[server] unhandled error:', err && err.message)
     return res.status(500).json({ error: 'Server error' })

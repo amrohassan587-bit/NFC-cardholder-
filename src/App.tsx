@@ -3,7 +3,7 @@ import { useWallet } from './lib/store'
 import { useBackButton } from './lib/native'
 import { currency, dueSoon, daysUntilDue, expirySoon } from './lib/cards'
 import { nativeNotify, notify, requestNativeNotificationPermission } from './lib/notifications'
-import type { Pass, WalletCard } from './lib/types'
+import type { Category, Pass, WalletCard } from './lib/types'
 import { ToastProvider, useToast } from './components/Toast'
 import { ActivityScreen } from './screens/ActivityScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -202,6 +202,63 @@ function WalletApp() {
     wallet.touchActive()
   }
 
+  // Record a completed tap payment and raise the usual budget alerts.
+  const handlePaid = (payment: {
+    merchant: string
+    amount: number
+    category: Category
+    method: 'nfc'
+    receiptPhoto?: string
+  }) => {
+    if (!tapCard) return
+    const { merchant, amount, category, method, receiptPhoto } = payment
+    const paidWith = `${tapCard.nickname || 'Card'} ••${tapCard.number.slice(-4)}${
+      tapCard.currency ? ` (${tapCard.currency})` : ''
+    }`
+
+    void nativeNotify(
+      'Payment successful',
+      `${currency(amount, state.currency)} at ${merchant} · ${paidWith}`,
+    )
+    wallet.addTransaction({
+      cardId: tapCard.id,
+      merchant,
+      amount,
+      category,
+      kind: 'purchase',
+      method,
+      receiptPhoto,
+    })
+
+    if (state.monthlyBudget && amount > 0) {
+      const start = new Date()
+      start.setDate(1)
+      start.setHours(0, 0, 0, 0)
+      const monthTotal =
+        state.transactions
+          .filter((txn) => txn.date >= start.getTime() && txn.kind === 'purchase')
+          .reduce((sum, txn) => sum + txn.amount, 0) + amount
+      const budgetKey = `budget-exceeded-${start.getFullYear()}-${start.getMonth() + 1}`
+      if (monthTotal > state.monthlyBudget && !state.dismissedAlerts.includes(budgetKey)) {
+        wallet.addNotification({
+          title: 'Budget exceeded',
+          body: `You've passed your monthly budget of ${currency(state.monthlyBudget, state.currency)}.`,
+          level: 'danger',
+        })
+        notify('Budget exceeded', `Monthly spend is now ${currency(monthTotal, state.currency)}.`)
+        wallet.dismissAlert(budgetKey)
+      }
+    }
+    if (amount >= 100) {
+      wallet.addNotification({
+        title: 'Large payment',
+        body: `${currency(amount, state.currency)} at ${merchant}.`,
+        level: 'warning',
+      })
+    }
+    toast(`Paid ${currency(amount, state.currency)} at ${merchant}`)
+  }
+
   return (
     <div className="app">
       {locked && (
@@ -391,40 +448,7 @@ function WalletApp() {
           privacyMode={state.privacyMode}
           requireUnlock={state.requireUnlock}
           onClose={() => setTapCardId(null)}
-                      onPaid={({ merchant, amount, category, method, receiptPhoto }) => {
-            const paidCard = tapCard
-            const paidWith = paidCard
-              ? `${paidCard.nickname || 'Card'} ••${paidCard.number.slice(-4)}${paidCard.currency ? ` (${paidCard.currency})` : ''}`
-              : 'Card'
-            void nativeNotify(
-              'Payment successful',
-              `${currency(amount, state.currency)} at ${merchant} · ${paidWith}`,
-            )
-            wallet.addTransaction({
-              cardId: tapCard.id,
-              merchant,
-              amount,
-              category,
-              kind: 'purchase',
-              method,
-              receiptPhoto,
-            })
-            // notifications
-            if (state.monthlyBudget && amount > 0) {
-              const start = new Date(); start.setDate(1); start.setHours(0,0,0,0)
-              const monthTotal = state.transactions.filter(t => t.date >= start.getTime() && t.kind === 'purchase').reduce((s,t)=>s+t.amount,0) + amount
-              const budgetKey = `budget-exceeded-${start.getFullYear()}-${start.getMonth() + 1}`
-              if (monthTotal > state.monthlyBudget && !state.dismissedAlerts.includes(budgetKey)) {
-                wallet.addNotification({ title: 'Budget exceeded', body: `You've passed your monthly budget of ${currency(state.monthlyBudget, state.currency)}.`, level: 'danger' })
-                notify('Budget exceeded', `Monthly spend is now ${currency(monthTotal, state.currency)}.`)
-                wallet.dismissAlert(budgetKey)
-              }
-            }
-            if (amount >= 100) {
-              wallet.addNotification({ title: 'Large payment', body: `${currency(amount, state.currency)} at ${merchant}.`, level: 'warning' })
-            }
-            toast(`Paid ${currency(amount, state.currency)} at ${merchant}`)
-          }}
+          onPaid={handlePaid}
         />
       )}
     </div>

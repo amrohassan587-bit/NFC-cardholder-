@@ -11,7 +11,7 @@ import {
   PlusIcon,
   WalletIcon,
 } from '../components/Icons'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 interface Props {
   state: WalletState
@@ -44,14 +44,41 @@ export function WalletScreen({
   const { cards, passes, transactions, owner, defaultCardId, currency: currencyCode } = state
   const recent = transactions.slice(0, 4)
 
+  const monthStart = useMemo(() => {
+    const start = new Date()
+    start.setDate(1)
+    start.setHours(0, 0, 0, 0)
+    return start.getTime()
+  }, [])
+  const monthTxns = useMemo(
+    () => transactions.filter((txn) => txn.kind === 'purchase' && txn.date >= monthStart),
+    [transactions, monthStart],
+  )
+  const monthSpend = monthTxns.reduce((sum, txn) => sum + txn.amount, 0)
+  const budget = state.monthlyBudget ?? null
+  const budgetLeft = budget === null ? null : budget - monthSpend
+  const budgetPct = budget && budget > 0 ? Math.min(100, Math.round((monthSpend / budget) * 100)) : 0
+
   return (
     <div className="screen">
       <header className="topbar">
         <div>
-          <p className="eyebrow">NFC Cardholder</p>
-          <h1 className="page-title">Wallet</h1>
+          <p className="eyebrow">
+            <span className="brand-dot" />
+            NFC Cardholder
+          </p>
+          <h1 className="page-title">{greeting(owner)}</h1>
+          <p className="page-sub">
+            {cards.length} {cards.length === 1 ? 'card' : 'cards'} · {passes.length}{' '}
+            {passes.length === 1 ? 'pass' : 'passes'} in your wallet
+          </p>
         </div>
-        <button className="avatar" type="button" onClick={onOpenSettings} aria-label="Open settings">
+        <button
+          className="avatar avatar-ring"
+          type="button"
+          onClick={onOpenSettings}
+          aria-label="Open settings"
+        >
           {initials(owner) || 'W'}
         </button>
       </header>
@@ -74,6 +101,45 @@ export function WalletScreen({
           <button className="primary-btn" type="button" onClick={onAddCard}>
             Add your first card
           </button>
+        </div>
+      )}
+
+      {cards.length > 0 && (
+        <div className="wallet-stats">
+          <div className="wallet-stats-row">
+            <div className="stat">
+              <span className="stat-label">Spent this month</span>
+              <span className="stat-value">
+                {privacyMode ? '••••' : currency(monthSpend, currencyCode)}
+              </span>
+              <span className="stat-meta">
+                {monthTxns.length} {monthTxns.length === 1 ? 'payment' : 'payments'}
+              </span>
+            </div>
+            <div className="stat">
+              <span className="stat-label">{budget === null ? 'Budget' : 'Budget left'}</span>
+              <span className="stat-value" style={budgetLeft !== null && budgetLeft < 0 ? { color: 'var(--danger)' } : undefined}>
+                {budget === null
+                  ? 'Off'
+                  : privacyMode
+                    ? '••••'
+                    : currency(Math.max(0, budgetLeft ?? 0), currencyCode)}
+              </span>
+              <span className="stat-meta">
+                {budget === null ? 'Set a cap in Settings' : `of ${privacyMode ? '••••' : currency(budget, currencyCode)}`}
+              </span>
+            </div>
+          </div>
+          {budget !== null && budget > 0 && (
+            <div className="stat-bar" aria-hidden="true">
+              <span
+                style={{
+                  width: `${budgetPct}%`,
+                  background: budgetLeft !== null && budgetLeft < 0 ? 'var(--danger)' : undefined,
+                }}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -210,6 +276,13 @@ export function WalletScreen({
       )}
     </div>
   )
+}
+
+function greeting(name: string): string {
+  const hour = new Date().getHours()
+  const part = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  const first = name.trim().split(/\s+/)[0]
+  return first ? `${part}, ${first}` : part
 }
 
 function passTheme(pass: Pass): string {

@@ -12,5 +12,11 @@ export default defineConfig({
       .split(',')
       .map((host) => host.trim())
       .filter(Boolean),
+    // The optional backend in server/ runs on its own port; proxying it keeps
+    // the app and the API on one origin, as they are when both are deployed.
+    proxy: {
+      '/api': process.env.BACKEND_PROXY ?? 'http://127.0.0.1:4100',
+      '/webhook': process.env.BACKEND_PROXY ?? 'http://127.0.0.1:4100',
+    },
   },
 })

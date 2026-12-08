@@ -7,7 +7,6 @@ import { AddPassSheet } from '../components/AddPassSheet'
 import { CardFace } from '../components/CardFace'
 import {
   BarcodeIcon,
-  ContactlessIcon,
   PlusIcon,
   WalletIcon,
 } from '../components/Icons'
@@ -20,7 +19,7 @@ interface Props {
   onIndexChange: (index: number) => void
   onOpenCard: (card: WalletCard) => void
   onOpenPass: (pass: Pass) => void
-  onTapToPay: () => void
+  onPayOnline: () => void
   onAddCard: () => void
   onAddPass: (pass: Omit<Pass, 'id' | 'createdAt'>) => void
   onOpenSettings: () => void
@@ -34,7 +33,7 @@ export function WalletScreen({
   onIndexChange,
   onOpenCard,
   onOpenPass,
-  onTapToPay,
+  onPayOnline,
   onAddCard,
   onAddPass,
   onOpenSettings,
@@ -143,12 +142,12 @@ export function WalletScreen({
         </div>
       )}
 
-      {cards.length > 0 && (
-        <div className="quick-actions">
-          <button className="btn-tap" type="button" onClick={onTapToPay}>
-            <ContactlessIcon size={22} />
-            <span>Tap to pay</span>
-          </button>
+      <div className="quick-actions">
+        <button className="btn-tap" type="button" onClick={onPayOnline}>
+          <WalletIcon size={22} />
+          <span>Pay online with Paymob</span>
+        </button>
+        {cards.length > 0 && (
           <div className="chip-row">
             <button className="chip" type="button" onClick={onAddCard}>
               <span className="chip-icon">
@@ -169,8 +168,8 @@ export function WalletScreen({
               Manage
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <section className="section">
         <div className="section-head">
@@ -234,7 +233,7 @@ export function WalletScreen({
           </ul>
         ) : (
           <div className="empty-note">
-            <p>No payments yet. Tap to pay to make your first one.</p>
+            <p>No transactions have been recorded on this device yet.</p>
           </div>
         )}
       </section>

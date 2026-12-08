@@ -342,7 +342,7 @@ export function ActivityScreen({
                           {isFlagged && <span className="flag-badge" title="Unusually large">⚠</span>}
                         </span>
                         <span className="txn-sub">
-                          {txn.method === 'nfc' ? 'Tap to pay' : 'Online'} ·{' '}
+                          {txn.method === 'nfc' ? 'NFC' : 'Online'} ·{' '}
                           {card ? `${card.nickname || 'Card'} ••${last4(card.number)}` : 'Removed card'}
                         </span>
                       </span>

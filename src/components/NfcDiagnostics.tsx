@@ -30,17 +30,17 @@ function timeAgo(at: number | null): string {
 function describe(d: Diagnostics | null): string {
   if (!d) return 'Reading the NFC hardware…'
   if (!d.adapterPresent) {
-    return 'This phone has no NFC reader the app can reach, so a physical tap can never register. Only the simulator button will work.'
+    return 'This phone has no NFC reader the app can reach, so it cannot read NFC tags.'
   }
   if (!d.enabled) {
     return 'The NFC chip is there but the system switch is off. Turn it on, then start a test scan.'
   }
   if (d.readerActive) {
     return d.lastUid
-      ? 'Reader mode is listening and the phone has already delivered a tag — tap-to-pay will work.'
+      ? 'Reader mode is listening and the phone has already delivered a tag.'
       : 'Reader mode is listening. Hold the tag flat against the back of the phone for about two seconds, away from a case or metal.'
   }
-  return 'Reader mode is not listening right now. Start a test scan below, or open Tap to pay, which turns it on automatically.'
+  return 'Reader mode is not listening right now. Start a test scan below to check tag reading.'
 }
 
 export function NfcDiagnostics({ onClose }: { onClose: () => void }) {
@@ -206,9 +206,8 @@ export function NfcDiagnostics({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className="diag-foot">
-          A test scan uses the same reader mode as tap-to-pay. If it shows “Listening” but no UID appears when you
-          hold a card to the back of the phone, the tag is not being delivered to Android at all — try removing the
-          case and hold still for two seconds.
+          A test scan checks NFC tag reading only; it cannot make a payment. If it shows “Listening” but no UID
+          appears when you hold a tag to the back of the phone, try removing the case and hold still for two seconds.
         </p>
       </div>
     </Sheet>

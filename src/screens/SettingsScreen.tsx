@@ -384,14 +384,14 @@ export function SettingsScreen({
           <div className="row-lead">
             <LockIcon size={20} />
             <div>
-              <p className="row-label">Ask before paying</p>
-              <p className="row-sub">Require a fingerprint, face or device PIN before every tap payment.</p>
+              <p className="row-label">Lock on background</p>
+              <p className="row-sub">Require a device unlock after the app has been in the background for 20 seconds.</p>
             </div>
           </div>
           <Toggle
             checked={state.requireUnlock}
             onChange={onRequireUnlock}
-            label="Ask before paying"
+            label="Lock on background"
           />
         </div>
         <div className="panel-row">
@@ -479,15 +479,15 @@ export function SettingsScreen({
           <div className="row-lead">
             <NfcIcon size={20} />
             <div>
-              <p className="row-label">NFC payments</p>
+              <p className="row-label">NFC hardware</p>
               <p className="row-sub">
                 {nfcState === 'live'
-                  ? 'NFC is on — hold your phone against a terminal to pay.'
+                  ? 'NFC is on. This app can read supported tags; contactless payments are not enabled.'
                   : nfcState === 'disabled'
-                    ? 'NFC is switched off in your phone settings.'
+                    ? 'NFC is switched off. Turning it on enables tag reading, not contactless payments.'
                     : nfcState === 'checking'
                       ? 'Checking this device for NFC…'
-                      : 'This device has no NFC. Tap simulation is on.'}
+                      : 'This device has no NFC reader. Contactless payments are not enabled.'}
               </p>
             </div>
           </div>
@@ -518,7 +518,9 @@ export function SettingsScreen({
         </div>
       </div>
 
-      <h2 className="panel-title">Paymob checkout</h2>
+      <h2 className="panel-title" id="paymob-checkout">
+        Paymob online checkout
+      </h2>
       <div className="panel">
         <div className="panel-row">
           <div className="row-full">
@@ -1033,8 +1035,8 @@ export function SettingsScreen({
       <div className="about">
         <span className="about-brand">NFC Cardholder</span>
         <p>
-          A local-first demo wallet. No bank connection, no card network, and no data leaves this
-          device. Real tap payments require the phone's secure element and a payments provider.
+          A local-first demo wallet. No bank connection or card network is active. Real contactless
+          payments require issuer-approved tokenization and a certified wallet integration.
         </p>
       </div>
     </div>

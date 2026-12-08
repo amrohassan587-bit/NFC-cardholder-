@@ -113,7 +113,7 @@ export function TransactionDetailSheet({ transaction, card, currencyCode, onClos
           </div>
           <div className="detail-row">
             <span className="detail-key">Method</span>
-            <span className="detail-val">{transaction.method === 'nfc' ? 'Tap to pay (NFC)' : 'Online'}</span>
+            <span className="detail-val">{transaction.method === 'nfc' ? 'NFC' : 'Online'}</span>
           </div>
           <div className="detail-row">
             <span className="detail-key">Category</span>

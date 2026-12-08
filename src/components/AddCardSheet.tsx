@@ -524,7 +524,8 @@ export function AddCardSheet({ owner, defaultCurrency, onClose, onSave }: AddCar
         <p className="fine-print">
           Cards from any country and any currency are accepted. Card numbers and CVVs are encrypted
           on this device with a key in Android Keystore. This demo does not connect to a bank and
-          never sends card details anywhere.
+          never sends card details anywhere. Saved cards are for display only and cannot be used for
+          contactless payments from this app.
         </p>
       </form>
     </Sheet>

@@ -5,7 +5,7 @@ import { FUNDING_LABEL } from '../lib/issuers'
 import type { WalletCard } from '../lib/types'
 import { CardFace } from './CardFace'
 import { Sheet } from './Sheet'
-import { CopyIcon, ContactlessIcon, SnowflakeIcon, StarIcon, TrashIcon } from './Icons'
+import { CopyIcon, SnowflakeIcon, StarIcon, TrashIcon, WalletIcon } from './Icons'
 import { useToast } from './Toast'
 
 interface Props {
@@ -193,9 +193,9 @@ export function CardDetailsSheet({
       </div>
 
       <div className="action-list">
-        <button className="action-row" type="button" onClick={onTap} disabled={card.frozen}>
-          <ContactlessIcon size={20} />
-          <span className="action-label">Tap to pay with this card</span>
+        <button className="action-row" type="button" onClick={onTap}>
+          <WalletIcon size={20} />
+          <span className="action-label">Pay online with Paymob</span>
         </button>
         <button className="action-row" type="button" onClick={onFreeze}>
           <SnowflakeIcon size={20} />

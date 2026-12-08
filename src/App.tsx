@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWallet } from './lib/store'
 import { useBackButton } from './lib/native'
-import { currency, dueSoon, daysUntilDue, expirySoon } from './lib/cards'
-import { nativeNotify, notify, requestNativeNotificationPermission } from './lib/notifications'
-import type { Category, Pass, WalletCard } from './lib/types'
+import { dueSoon, daysUntilDue, expirySoon } from './lib/cards'
+import { notify } from './lib/notifications'
+import type { Pass, WalletCard } from './lib/types'
 import { ToastProvider, useToast } from './components/Toast'
 import { ActivityScreen } from './screens/ActivityScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
@@ -11,7 +11,6 @@ import { WalletScreen } from './screens/WalletScreen'
 import { AddCardSheet } from './components/AddCardSheet'
 import { CardDetailsSheet } from './components/CardDetailsSheet'
 import { PassSheet } from './components/PassSheet'
-import { TapToPay } from './components/TapToPay'
 import { ActivityIcon, SettingsIcon, WalletIcon } from './components/Icons'
 import { UnlockGate } from './components/UnlockGate'
 
@@ -23,11 +22,11 @@ function WalletApp() {
   const toast = useToast()
 
   const [tab, setTab] = useState<Tab>('wallet')
+  const [focusPaymobSettings, setFocusPaymobSettings] = useState(false)
   const [index, setIndex] = useState(0)
   const [cardOpenId, setCardOpenId] = useState<string | null>(null)
   const [passOpenId, setPassOpenId] = useState<string | null>(null)
   const [addCardOpen, setAddCardOpen] = useState(false)
-  const [tapCardId, setTapCardId] = useState<string | null>(null)
   const [locked, setLocked] = useState<boolean>(state.appLock)
 
   // Handle PWA shortcut query params.
@@ -36,8 +35,8 @@ function WalletApp() {
     const t = params.get('tab')
     if (t === 'activity' || t === 'settings' || t === 'wallet') setTab(t as Tab)
     if (params.get('action') === 'pay') {
-      // defer tap until cards ready
-      setTimeout(() => startTap(), 100)
+      setFocusPaymobSettings(true)
+      setTab('settings')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -49,6 +48,12 @@ function WalletApp() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [tab])
+
+  useEffect(() => {
+    if (tab !== 'settings' || !focusPaymobSettings) return
+    document.getElementById('paymob-checkout')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    setFocusPaymobSettings(false)
+  }, [tab, focusPaymobSettings])
 
   const lastActiveRef = useRef(state.lastActive)
   lastActiveRef.current = state.lastActive
@@ -141,12 +146,6 @@ function WalletApp() {
 
   const openCard = state.cards.find((card) => card.id === cardOpenId) ?? null
   const openPass = state.passes.find((pass) => pass.id === passOpenId) ?? null
-  const tapCard = state.cards.find((card) => card.id === tapCardId) ?? null
-  // travel mode prefers travel-named card, else default
-  const defaultCard = state.travelMode
-    ? (state.cards.find((c) => /travel/i.test(c.nickname)) ?? state.cards.find((c) => c.id === state.defaultCardId) ?? state.cards[0] ?? null)
-    : (state.cards.find((c) => c.id === state.defaultCardId) ?? state.cards[0] ?? null)
-
   const monthTotals = useMemo(() => {
     const start = new Date()
     start.setDate(1)
@@ -160,21 +159,9 @@ function WalletApp() {
     return totals
   }, [state.transactions])
 
-  const startTap = (card?: WalletCard | null) => {
-    // Ask here: a tap is a user gesture, which browsers require before they
-    // allow notifications (the APK asks for the POST_NOTIFICATIONS permission).
-    void requestNativeNotificationPermission()
-    const target = card ?? defaultCard
-    if (!target) {
-      toast('Add a card to start paying')
-      setAddCardOpen(true)
-      return
-    }
-    if (target.frozen) {
-      toast('This card is frozen — unfreeze it first')
-      return
-    }
-    setTapCardId(target.id)
+  const openPaymobCheckout = () => {
+    setFocusPaymobSettings(true)
+    setTab('settings')
   }
 
   const saveCard = (input: Omit<WalletCard, 'id' | 'createdAt' | 'frozen'>) => {
@@ -182,7 +169,7 @@ function WalletApp() {
     setIndex(state.cards.length)
     // A freshly added card becomes the one swiped into place and paid with.
     wallet.setDefaultCard(card.id)
-    toast(`${card.nickname || 'Card'} added and selected to pay`)
+    toast(`${card.nickname || 'Card'} added and selected`)
   }
 
   // Swiping the carousel selects that card for payment.
@@ -200,63 +187,6 @@ function WalletApp() {
   const handleUnlocked = () => {
     setLocked(false)
     wallet.touchActive()
-  }
-
-  // Record a completed tap payment and raise the usual budget alerts.
-  const handlePaid = (payment: {
-    merchant: string
-    amount: number
-    category: Category
-    method: 'nfc'
-    receiptPhoto?: string
-  }) => {
-    if (!tapCard) return
-    const { merchant, amount, category, method, receiptPhoto } = payment
-    const paidWith = `${tapCard.nickname || 'Card'} ••${tapCard.number.slice(-4)}${
-      tapCard.currency ? ` (${tapCard.currency})` : ''
-    }`
-
-    void nativeNotify(
-      'Payment successful',
-      `${currency(amount, state.currency)} at ${merchant} · ${paidWith}`,
-    )
-    wallet.addTransaction({
-      cardId: tapCard.id,
-      merchant,
-      amount,
-      category,
-      kind: 'purchase',
-      method,
-      receiptPhoto,
-    })
-
-    if (state.monthlyBudget && amount > 0) {
-      const start = new Date()
-      start.setDate(1)
-      start.setHours(0, 0, 0, 0)
-      const monthTotal =
-        state.transactions
-          .filter((txn) => txn.date >= start.getTime() && txn.kind === 'purchase')
-          .reduce((sum, txn) => sum + txn.amount, 0) + amount
-      const budgetKey = `budget-exceeded-${start.getFullYear()}-${start.getMonth() + 1}`
-      if (monthTotal > state.monthlyBudget && !state.dismissedAlerts.includes(budgetKey)) {
-        wallet.addNotification({
-          title: 'Budget exceeded',
-          body: `You've passed your monthly budget of ${currency(state.monthlyBudget, state.currency)}.`,
-          level: 'danger',
-        })
-        notify('Budget exceeded', `Monthly spend is now ${currency(monthTotal, state.currency)}.`)
-        wallet.dismissAlert(budgetKey)
-      }
-    }
-    if (amount >= 100) {
-      wallet.addNotification({
-        title: 'Large payment',
-        body: `${currency(amount, state.currency)} at ${merchant}.`,
-        level: 'warning',
-      })
-    }
-    toast(`Paid ${currency(amount, state.currency)} at ${merchant}`)
   }
 
   return (
@@ -278,7 +208,7 @@ function WalletApp() {
           onIndexChange={selectCard}
           onOpenCard={(card) => setCardOpenId(card.id)}
           onOpenPass={(pass) => setPassOpenId(pass.id)}
-          onTapToPay={() => startTap(state.cards[Math.min(index, state.cards.length - 1)])}
+          onPayOnline={openPaymobCheckout}
           onAddCard={() => setAddCardOpen(true)}
           onAddPass={savePass}
           onOpenSettings={() => setTab('settings')}
@@ -331,7 +261,6 @@ function WalletApp() {
             setCardOpenId(null)
             setPassOpenId(null)
             setAddCardOpen(false)
-            setTapCardId(null)
             setTab('wallet')
             toast('All data deleted — you can start over')
           }}
@@ -415,7 +344,7 @@ function WalletApp() {
           }}
           onTap={() => {
             setCardOpenId(null)
-            startTap(openCard)
+            openPaymobCheckout()
           }}
         />
       )}
@@ -441,16 +370,6 @@ function WalletApp() {
         />
       )}
 
-      {tapCard && (
-        <TapToPay
-          card={tapCard}
-          currencyCode={state.currency}
-          privacyMode={state.privacyMode}
-          requireUnlock={state.requireUnlock}
-          onClose={() => setTapCardId(null)}
-          onPaid={handlePaid}
-        />
-      )}
     </div>
   )
 }

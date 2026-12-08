@@ -226,13 +226,6 @@ function messageOf(error: unknown): string {
 
 const noop: StopFn = () => {}
 
-const idle = (state: NfcState): NfcSession => ({ state, stop: noop })
-
-export interface NfcSession {
-  state: NfcState
-  stop: StopFn
-}
-
 export interface NfcTagEvent {
   uid: string | null
   ndefAvailable: boolean
@@ -272,9 +265,8 @@ interface NativeReader {
 }
 
 /**
- * Turns on Android reader mode and delivers every tag to `onTag`. The one place
- * that subscribes to the native `nfcTag` event, used by both paying and pass
- * reading so reader mode is always torn down the same way.
+ * Turns on Android reader mode and delivers every tag to `onTag`. The shared
+ * reader for pass reading and NFC diagnostics.
  */
 async function startNativeReader(onTag: (tag: NfcTagPayload) => void): Promise<NativeReader> {
   const info = await nativeNfcInfo()
@@ -315,37 +307,6 @@ async function startNativeReader(onTag: (tag: NfcTagPayload) => void): Promise<N
         /* ignore */
       })
     },
-  }
-}
-
-/**
- * Starts listening for an NFC tap.
- *
- * Native: turns on Android reader mode, so a tag is delivered straight to the
- * app while the pay sheet is open. Web: uses the Web NFC (`NDEFReader`) API
- * where the browser supports it.
- *
- * Always resolves — inspect `state` to tell the three cases apart and show the
- * right message instead of guessing. `stop` tears the listener down again.
- */
-export async function listenForNfcTap(onTap: () => void): Promise<NfcSession> {
-  if (Capacitor.isNativePlatform()) {
-    const reader = await startNativeReader(() => onTap())
-    return { state: reader.state, stop: reader.stop }
-  }
-
-  // Web path (Chrome on Android over HTTPS).
-  const Ctor = ndefReaderCtor()
-  if (!Ctor) return idle('unsupported')
-
-  try {
-    const controller = new AbortController()
-    const reader = new Ctor()
-    await reader.scan({ signal: controller.signal })
-    reader.onreading = () => onTap()
-    return { state: 'live', stop: () => controller.abort() }
-  } catch {
-    return idle('unsupported')
   }
 }
 
